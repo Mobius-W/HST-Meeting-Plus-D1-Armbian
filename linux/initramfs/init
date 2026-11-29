@@ -60,7 +60,7 @@ fi
     MAC=$(cat /sys/class/net/$IF/address 2>/dev/null)
     BLK=$(ls /dev/mmcblk* 2>/dev/null | tr '\n' ',')
     K=$(uname -r)
-    MSG=$(printf 'RK3399MID|ip=%s|mac=%s|k=%s|blk=%s' "$IP" "$MAC" "$K" "$BLK")
+    MSG=$(printf 'RK3399-HST-D1|ip=%s|mac=%s|k=%s|blk=%s' "$IP" "$MAC" "$K" "$BLK")
     printf '%s\n' "$MSG" | nc -u -w 1 "$BEACON_HOST" "$PORT" 2>/dev/null
     printf '%s\n' "$MSG" | nc -u -w 1 "$BEACON_BCAST" "$PORT" 2>/dev/null
     sleep 3
