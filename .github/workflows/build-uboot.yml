@@ -1,4 +1,4 @@
-name: Build RK3399 MID U-Boot
+name: Build RK3399-HST-D1 U-Boot
 
 on:
   workflow_dispatch:
@@ -55,17 +55,17 @@ jobs:
 
       - name: Install board files
         run: |
-          cp uboot/rk3399-mid.dts      uboot-src/arch/arm/dts/rk3399-mid.dts
-          cp uboot/rk3399-mid_defconfig uboot-src/configs/rk3399-mid_defconfig
+          cp uboot/rk3399-hst-d1.dts      uboot-src/arch/arm/dts/rk3399-hst-d1.dts
+          cp uboot/rk3399-hst-d1_defconfig uboot-src/configs/rk3399-hst-d1_defconfig
           # 强制波特率（可被 workflow input 覆盖）
           sed -i "s/^CONFIG_BAUDRATE=.*/CONFIG_BAUDRATE=${{ github.event.inputs.baudrate || '115200' }}/" \
-            uboot-src/configs/rk3399-mid_defconfig
-          grep -E "DEVICE_TREE|BAUDRATE|EXTERNAL_TPL" uboot-src/configs/rk3399-mid_defconfig
+            uboot-src/configs/rk3399-hst-d1_defconfig
+          grep -E "DEVICE_TREE|BAUDRATE|EXTERNAL_TPL" uboot-src/configs/rk3399-hst-d1_defconfig
 
       - name: Configure
         working-directory: uboot-src
         run: |
-          make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- rk3399-mid_defconfig
+          make ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- rk3399-hst-d1_defconfig
           # 打印关键配置，确认 TPL 走外部 blobs
           grep -E "CONFIG_ROCKCHIP_EXTERNAL_TPL|CONFIG_BAUDRATE|CONFIG_DEFAULT_DEVICE_TREE" .config
 
@@ -98,6 +98,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: rk3399-mid-uboot
+          name: rk3399-hst-d1-uboot
           path: out/*
           retention-days: 30

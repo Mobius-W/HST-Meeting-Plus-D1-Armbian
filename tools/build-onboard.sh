@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# 在 RK3399-MID 板上原生编译树外内核模块。
+# 在 RK3399-HST-D1 板上原生编译树外内核模块。
 #
 # 为什么不用交叉编译：板上内核是 gcc 14.2 编的，板上原生用 gcc-14 编出的
 # vermagic 天然一致（6.18.63-current-rockchip64 SMP preempt mod_unload aarch64），

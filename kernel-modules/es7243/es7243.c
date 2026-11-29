@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * es7243.c - rk3399-mid 音频复合 codec 驱动
+ * es7243.c - rk3399-hst-d1 音频复合 codec 驱动
  *
  *   播放：ES7148（无寄存器纯 DAC）—— dummy 通路，只为让声卡有 playback 方向
  *   采集：2 x ES7243 麦阵 ADC（i2c1 0x10 / 0x12，级联 4 通道）—— 本驱动真正管的部分
@@ -455,7 +455,7 @@ static struct snd_soc_dai_driver mid_dai = {
 };
 
 static const struct snd_soc_component_driver mid_component = {
-	.name = "rk3399-mid-audio",
+	.name = "rk3399-hst-d1-audio",
 };
 
 /* ------------------------------------------------------------------ */
@@ -559,12 +559,12 @@ static int mid_audio_probe(struct platform_device *pdev)
 			dev_err(dev, "power_on_probe failed: %d\n", ret);
 	}
 
-	dev_info(dev, "rk3399-mid audio component registered\n");
+	dev_info(dev, "rk3399-hst-d1 audio component registered\n");
 	return 0;
 }
 
 static const struct of_device_id mid_audio_of_match[] = {
-	{ .compatible = "rockchip,rk3399-mid-audio" },
+	{ .compatible = "rockchip,rk3399-hst-d1-audio" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, mid_audio_of_match);
@@ -572,12 +572,12 @@ MODULE_DEVICE_TABLE(of, mid_audio_of_match);
 static struct platform_driver mid_audio_driver = {
 	.probe = mid_audio_probe,
 	.driver = {
-		.name = "rk3399-mid-audio",
+		.name = "rk3399-hst-d1-audio",
 		.of_match_table = mid_audio_of_match,
 	},
 };
 module_platform_driver(mid_audio_driver);
 
-MODULE_DESCRIPTION("RK3399-MID composite audio codec (ES7148 play + 2x ES7243 mic array capture)");
-MODULE_AUTHOR("rk3399-mid project");
+MODULE_DESCRIPTION("RK3399-HST-D1 composite audio codec (ES7148 play + 2x ES7243 mic array capture)");
+MODULE_AUTHOR("rk3399-hst-d1 project");
 MODULE_LICENSE("GPL");

@@ -1,4 +1,4 @@
-# RK3399 MID — arm64 defconfig 之上的增量配置
+# RK3399-HST-D1 — arm64 defconfig 之上的增量配置
 CONFIG_ARCH_ROCKCHIP=y
 
 # 网络（千兆 RGMII，RTL8211E）

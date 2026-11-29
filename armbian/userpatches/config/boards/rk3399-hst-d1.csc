@@ -1,4 +1,4 @@
-# RK3399-MID (视频会议一体机 / 圆板)
+# RK3399-HST-D1 (视频会议一体机 / 圆板)
 #
 # ★ 2026-11-15 22:xx 方向切换（用户拍板）：完全对齐 armbian 官方 mainline 引导链。
 #   基线 = armbian/build 官方 config/boards/rockpi-4b.csc
@@ -29,8 +29,8 @@
 # 不设 BOOT_SOC / BOOT_SCENARIO / BOOTBRANCH_BOARD / BOOTPATCHDIR / SERIALCON
 #（全部交给官方 radxa conf 与 rockchip64 family 的 late hook）。
 
-BOARD_NAME="RK3399-MID"
-BOARD_VENDOR="rk3399-mid"
+BOARD_NAME="RK3399-HST-D1"
+BOARD_VENDOR="rk3399-hst-d1"
 BOARDFAMILY="rockchip64"
 BOARD_MAINTAINER="Mobius-W"
 INTRODUCED="2026"
@@ -54,11 +54,11 @@ BOOTCONFIG="rock-pi-4-rk3399_defconfig"
 BOOT_SOC="rk3399"
 
 # ---- 内核设备树：本板专用，替换官方 rock-pi-4b --------------------------
-# 源码 userpatches/kernel/archive/rockchip64-7.3/dt/rk3399-mid.dts
+# 源码 userpatches/kernel/archive/rockchip64-7.3/dt/rk3399-hst-d1.dts
 # radxa conf 的 post_config_uboot_target hook 会把它同时写进 U-Boot 的
 # CONFIG_DEFAULT_FDT_FILE（与官方 rockpi-4b 行为一致）；内核 DTB 由
 # armbianEnv.txt / boot.scr 从 /boot/dtb/ 加载。
-BOOT_FDT_FILE="rockchip/rk3399-mid.dtb"
+BOOT_FDT_FILE="rockchip/rk3399-hst-d1.dtb"
 
 # ---- 唯一的引导链定义：armbian 官方 radxa RK3399 共用配置 ----------------
 #   BOOTBRANCH_BOARD = tag:v2026.10     BOOTPATCHDIR = v2026.10
@@ -95,7 +95,7 @@ source "${SRC}/config/sources/vendors/radxa/rk3399-uboot.conf.sh"
 #   ⇒ 正确做法：**V4L_PLATFORM_DRIVERS 必须是 opts_y**；ISP1 本身是 tristate、
 #     且依赖 VIDEO_DEV(=m) ⇒ 只能 =m，留在 opts_m。
 #   （名字用 armbian 的扩展命名法 hook__扩展名，框架会自动合成 custom_kernel_config 包装器。）
-function custom_kernel_config__rk3399_mid_camera() {
+function custom_kernel_config__rk3399_hst_d1_camera() {
 	opts_y+=(
 		# ISP1 的前置，**bool** 类型，只能 y/n。缺了它 ISP1 连符号都不出现。
 		# 前置链 MEDIA_PLATFORM_SUPPORT=y / MEDIA_PLATFORM_DRIVERS=y 官方 config 已有。
@@ -116,5 +116,5 @@ function custom_kernel_config__rk3399_mid_camera() {
 		CONFIG_PHY_ROCKCHIP_INNO_CSIDPHY
 		CONFIG_PHY_ROCKCHIP_DPHY_RX0
 	)
-	kernel_config_modifying_hashes+=("rk3399_mid_camera=$(declare -f custom_kernel_config__rk3399_mid_camera | sha256sum | cut -d ' ' -f1)")
+	kernel_config_modifying_hashes+=("rk3399_hst_d1_camera=$(declare -f custom_kernel_config__rk3399_hst_d1_camera | sha256sum | cut -d ' ' -f1)")
 }

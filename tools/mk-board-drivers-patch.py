@@ -85,7 +85,7 @@ def main():
     ]
     add = [
         "",
-        "# rk3399-mid: 板级驱动（module 形式）",
+        "# rk3399-hst-d1: 板级驱动（module 形式）",
         "obj-m\t\t\t\t+= es7243.o",
         "obj-m\t\t\t\t+= hr8833.o",
     ]

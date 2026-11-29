@@ -1,5 +1,5 @@
 #!/bin/sh
-# RK3399 MID — 无 TTL 探路 initramfs
+# RK3399-HST-D1 — 无 TTL 探路 initramfs
 # 目标：内核一起来就靠以太网自报家门 + 开 telnet，完全不依赖串口
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin
 /bin/busybox --install -s /bin 2>/dev/null
@@ -9,7 +9,7 @@ mount -t sysfs    sysfs    /sys         2>/dev/null
 mount -t devtmpfs devtmpfs /dev         2>/dev/null
 mkdir -p /dev/pts /tmp /run /root /etc
 mount -t devpts   devpts   /dev/pts     2>/dev/null
-hostname rk3399-mid 2>/dev/null
+hostname rk3399-hst-d1 2>/dev/null
 
 BEACON_HOST=10.26.88.11
 BEACON_BCAST=10.26.88.255
@@ -19,7 +19,7 @@ GW=10.26.88.1
 
 report() {
   {
-    echo "=== RK3399 MID initramfs @ $(date 2>/dev/null || echo boot) ==="
+    echo "=== RK3399-HST-D1 initramfs @ $(date 2>/dev/null || echo boot) ==="
     uname -a
     echo "--- cmdline ---";   cat /proc/cmdline
     echo "--- compat ---";    tr -d '\0' < /proc/device-tree/compatible 2>/dev/null; echo
@@ -76,6 +76,6 @@ if [ -c /dev/ttyS2 ]; then
   setsid sh -c 'exec sh </dev/ttyS2 >/dev/ttyS2 2>&1' &
 fi
 
-echo "*** RK3399 MID: 活着。telnet 23 / beacon -> $BEACON_HOST:$PORT ***" > /dev/console
+echo "*** RK3399-HST-D1: 活着。telnet 23 / beacon -> $BEACON_HOST:$PORT ***" > /dev/console
 
 exec sh

@@ -882,7 +882,7 @@ new file mode 100644
 +		imx307->supplies[i].supply = imx307_supply_names[i];
 +
 +	/*
-+	 * On the rk3399-mid conference camera the sensor rails are hard-wired
++	 * On the rk3399-hst-d1 conference camera the sensor rails are hard-wired
 +	 * (cam_board.xml declares AVDD/DOVDD/DVDD as "NC"), so no regulator
 +	 * is present in DT.  mainline v6.18 has no regulator_bulk_get_optional(),
 +	 * so fetch each rail with devm_regulator_get_optional() and let the
@@ -1076,7 +1076,7 @@ diff --git a/drivers/media/i2c/Makefile b/drivers/media/i2c/Makefile
 --- a/drivers/media/i2c/Makefile
 +++ b/drivers/media/i2c/Makefile
 @@ -1,3 +1,6 @@
-+# rk3399-mid: Sony IMX307 sensor (BSP 4.4 -> mainline 6.18 port)
++# rk3399-hst-d1: Sony IMX307 sensor (BSP 4.4 -> mainline 6.18 port)
 +obj-$(CONFIG_VIDEO_IMX307)	+= imx307.o
 +
  # SPDX-License-Identifier: GPL-2.0
@@ -1094,7 +1094,7 @@ diff --git a/drivers/media/i2c/Kconfig b/drivers/media/i2c/Kconfig
 +	help
 +	  Video4Linux2 sensor driver for the Sony IMX307 1080p STARVIS
 +	  camera sensor. Ported from the Rockchip 4.4 BSP driver for the
-+	  rk3399-mid conference camera (CHIP_ID 0xb2, 37.125MHz xvclk,
++	  rk3399-hst-d1 conference camera (CHIP_ID 0xb2, 37.125MHz xvclk,
 +	  2-lane MIPI CSI-2, SRGGB12).
 +
 +	  To compile this driver as a module, choose M here: the

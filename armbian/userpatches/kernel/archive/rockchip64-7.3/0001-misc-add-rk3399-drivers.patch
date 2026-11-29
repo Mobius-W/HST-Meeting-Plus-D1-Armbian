@@ -5,7 +5,7 @@ new file mode 100644
 @@ -0,0 +1,583 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * es7243.c - rk3399-mid 音频复合 codec 驱动
++ * es7243.c - rk3399-hst-d1 音频复合 codec 驱动
 + *
 + *   播放：ES7148（无寄存器纯 DAC）—— dummy 通路，只为让声卡有 playback 方向
 + *   采集：2 x ES7243 麦阵 ADC（i2c1 0x10 / 0x12，级联 4 通道）—— 本驱动真正管的部分
@@ -460,7 +460,7 @@ new file mode 100644
 +};
 +
 +static const struct snd_soc_component_driver mid_component = {
-+	.name = "rk3399-mid-audio",
++	.name = "rk3399-hst-d1-audio",
 +};
 +
 +/* ------------------------------------------------------------------ */
@@ -564,12 +564,12 @@ new file mode 100644
 +			dev_err(dev, "power_on_probe failed: %d\n", ret);
 +	}
 +
-+	dev_info(dev, "rk3399-mid audio component registered\n");
++	dev_info(dev, "rk3399-hst-d1 audio component registered\n");
 +	return 0;
 +}
 +
 +static const struct of_device_id mid_audio_of_match[] = {
-+	{ .compatible = "rockchip,rk3399-mid-audio" },
++	{ .compatible = "rockchip,rk3399-hst-d1-audio" },
 +	{ }
 +};
 +MODULE_DEVICE_TABLE(of, mid_audio_of_match);
@@ -577,14 +577,14 @@ new file mode 100644
 +static struct platform_driver mid_audio_driver = {
 +	.probe = mid_audio_probe,
 +	.driver = {
-+		.name = "rk3399-mid-audio",
++		.name = "rk3399-hst-d1-audio",
 +		.of_match_table = mid_audio_of_match,
 +	},
 +};
 +module_platform_driver(mid_audio_driver);
 +
-+MODULE_DESCRIPTION("RK3399-MID composite audio codec (ES7148 play + 2x ES7243 mic array capture)");
-+MODULE_AUTHOR("rk3399-mid project");
++MODULE_DESCRIPTION("RK3399-HST-D1 composite audio codec (ES7148 play + 2x ES7243 mic array capture)");
++MODULE_AUTHOR("rk3399-hst-d1 project");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/misc/hr8833.c b/drivers/misc/hr8833.c
 new file mode 100644
@@ -595,7 +595,7 @@ new file mode 100644
 +/*
 + * hr8833.c - HR8833 双 H 桥单轴云台电机驱动
 + *
-+ * 目标板：RK3399 视频会议一体机（视维 fsmeeting / rk3399-mid）
++ * 目标板：RK3399 视频会议一体机（视维 fsmeeting / rk3399-hst-d1）
 + * mainline 内核（6.18.x）上原先没有该驱动，vendor 只提供 Android 版
 + * 的 /dev/hr8833，本文件按 mainline 的 gpiod + miscdevice 重写。
 + *
@@ -1123,14 +1123,14 @@ new file mode 100644
 +module_platform_driver(hr8833_driver);
 +
 +MODULE_DESCRIPTION("HR8833 single-axis gimbal motor driver");
-+MODULE_AUTHOR("rk3399-mid bring-up");
++MODULE_AUTHOR("rk3399-hst-d1 bring-up");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
 --- a/drivers/misc/Makefile
 +++ b/drivers/misc/Makefile
 @@ -1,4 +1,8 @@
 +
-+# rk3399-mid: 板级驱动（module 形式）
++# rk3399-hst-d1: 板级驱动（module 形式）
 +obj-m				+= es7243.o
 +obj-m				+= hr8833.o
  # SPDX-License-Identifier: GPL-2.0

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 /*
- * RK3399 MID Board — U-Boot 专用最小设备树
+ * RK3399-HST-D1 Board — U-Boot 专用最小设备树
  *
  * 血统：Rockchip Sapphire + Excavator 参考设计的定制会议平板
  * 派生自 mainline arch/arm/dts/rk3399-generic.dts（仅 eMMC/SD/USB/串口）
@@ -19,8 +19,8 @@
 #include "rk3399.dtsi"
 
 / {
-	model = "RK3399 MID Board";
-	compatible = "rockchip,rk3399-mid", "rockchip,rk3399";
+	model = "RK3399-HST-D1";
+	compatible = "rockchip,rk3399-hst-d1", "rockchip,rk3399";
 
 	aliases {
 		mmc0 = &sdhci;
@@ -87,3 +87,4 @@
 	phy-names = "usb2-phy";
 	status = "okay";
 };
+

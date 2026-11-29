@@ -1,4 +1,4 @@
-name: Build RK3399 MID Linux (kernel + initramfs + boot.img)
+name: Build RK3399-HST-D1 Linux (kernel + initramfs + boot.img)
 
 on:
   workflow_dispatch:
@@ -82,8 +82,8 @@ jobs:
         run: |
           set -euo pipefail
           D=ksrc/arch/arm64/boot/dts/rockchip
-          cp linux/rk3399-mid.dts "$D/rk3399-mid.dts"
-          echo 'dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3399-mid.dtb' >> "$D/Makefile"
+          cp linux/rk3399-hst-d1.dts "$D/rk3399-hst-d1.dts"
+          echo 'dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3399-hst-d1.dtb' >> "$D/Makefile"
 
       - name: Configure (${{ matrix.base }})
         run: |
@@ -106,7 +106,7 @@ jobs:
           cd ksrc
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" Image dtbs 2>&1 | tail -30
           IZ=$(stat -c%s arch/arm64/boot/Image)
-          DZ=$(stat -c%s arch/arm64/boot/dts/rockchip/rk3399-mid.dtb)
+          DZ=$(stat -c%s arch/arm64/boot/dts/rockchip/rk3399-hst-d1.dtb)
           echo "Image = $IZ B ($((IZ/1048576)) MiB)"
           echo "DTB   = $DZ B"
           echo "boot 分区 = 32 MiB -> 预算 30 MiB"
@@ -139,11 +139,11 @@ jobs:
           python3 tools/mkbootimg.py \
             --kernel ksrc/arch/arm64/boot/Image \
             --ramdisk initramfs.cpio.gz \
-            --name rk3399-mid \
+            --name rk3399-hst-d1 \
             --cmdline "console=ttyS2,1500000n8 earlycon=uart8250,mmio32,0xff1a0000 root=/dev/ram0 rw init=/init loglevel=7 coherent_pool=2M" \
             -o out/boot.img
           cp ksrc/arch/arm64/boot/Image out/Image
-          cp ksrc/arch/arm64/boot/dts/rockchip/rk3399-mid.dtb out/rk3399-mid.dtb
+          cp ksrc/arch/arm64/boot/dts/rockchip/rk3399-hst-d1.dtb out/rk3399-hst-d1.dtb
           cp initramfs.cpio.gz out/initramfs.cpio.gz
           cp ksrc/.config "out/config.${{ matrix.name }}"
           cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS && ls -l

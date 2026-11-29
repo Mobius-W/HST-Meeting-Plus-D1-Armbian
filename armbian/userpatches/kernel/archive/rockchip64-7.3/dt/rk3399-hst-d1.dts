@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 /*
- * RK3399 MID Board (rockchip,rk3399-mid)
+ * RK3399-HST-D1 Board (rockchip,rk3399-hst-d1)
  *
  * 血统：Rockchip Sapphire + Excavator 参考设计定制版
  *   - 基础 = mainline rk3399-sapphire.dtsi（SoC 层 + PMIC + GMAC + eMMC/SD 全复用）
  *   - 本板 delta = eDP 1920x1080 屏 + Goodix GT9xx 触摸 + ES8316 音频 + CW2015 电池
  *
- * 依据：vendor DTB（resource.img 抽出，rk3399-mid-stock.dtb）逐项反编译比对
+ * 依据：vendor DTB（resource.img 抽出，rk3399-hst-d1-stock.dtb）逐项反编译比对
  * 生成：2026-11-10
  *
  * ⚠️ 待实测校准项（首次启动后需验证）：
@@ -21,11 +21,12 @@
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/input/linux-event-codes.h>
 #include <dt-bindings/pinctrl/rockchip.h>
+#include <dt-bindings/soc/rockchip,boot-mode.h>
 #include "rk3399-sapphire.dtsi"
 
 / {
-	model = "RK3399 MID Board";
-	compatible = "rockchip,rk3399-mid", "rockchip,rk3399";
+	model = "RK3399-HST-D1";
+	compatible = "rockchip,rk3399-hst-d1", "rockchip,rk3399";
 
 	aliases {
 		mmc2 = &sdio0;
@@ -196,7 +197,7 @@
 	 *   playback（ES7148 直通）与 capture（4ch，内含 ES7243 上电时序）。
 	 */
 	mic_array: mic-array {
-		compatible = "rockchip,rk3399-mid-audio";
+		compatible = "rockchip,rk3399-hst-d1-audio";
 		#sound-dai-cells = <0>;
 		/*
 		 * ES7243 在没有 MCLK 之前不应答 I2C（厂商 ESPHome/ESP-ADF 驱动
@@ -222,7 +223,7 @@
 
 	es7148_sound: es7148-sound {
 		compatible = "simple-audio-card";
-		simple-audio-card,name = "rk3399-mid-es7148";
+		simple-audio-card,name = "rk3399-hst-d1-es7148";
 		simple-audio-card,format = "i2s";
 		/* ES7148 的 CLKIN 需要 256fs；SoC 侧由 rockchip_i2s set_sysclk 落频 */
 		simple-audio-card,mclk-fs = <256>;
@@ -631,7 +632,7 @@
 /* ---------------- UART0：AP6255 蓝牙（BCM4345C0） ---------------- */
 /*
  * 2026-11-16 新增。AP6255 = WiFi(SDIO) + BT(UART) 二合一模块。
- * vendor 侧参数（rk3399-mid-stock.dts wireless-bluetooth 节点）：
+ * vendor 侧参数（rk3399-hst-d1-stock.dts wireless-bluetooth 节点）：
  *   BT,reset_gpio   = <&gpio0 9 0>   → GPIO0_B1  BT_REG_ON（高=上电）
  *   BT,wake_gpio    = <&gpio2 26 0>  → GPIO2_D2  host→device 唤醒
  *   BT,wake_host_irq= <&gpio0 4 0>   → GPIO0_A4  device→host 唤醒
@@ -857,5 +858,25 @@
 				data-lanes = <1 2>;
 			};
 		};
+	};
+};
+
+/* ---- reboot mode: reboot loader/maskrom 走 syscon-reboot-mode ----
+ * 挂 PMUGRF(syscon@ff320000) offset 0x200，与 upstream rk3566-lckfb-tspi 一致。
+ * magic 来自 dt-bindings/soc/rockchip,boot-mode.h：
+ *   BOOT_NORMAL      0x5242C300  正常启动
+ *   BOOT_BL_DOWNLOAD 0x5242C301  reboot loader -> rockusb
+ *   BOOT_RECOVERY    0x5242C303
+ *   BOOT_FASTBOOT    0x5242C309
+ * 这样 `reboot loader` 能被 U-Boot 读成 BOOT_BL_DOWNLOAD，不再依赖按键/短接。
+ */
+&pmugrf {
+	reboot-mode {
+		compatible = "syscon-reboot-mode";
+		offset = <0x200>;
+		mode-normal = <BOOT_NORMAL>;
+		mode-loader = <BOOT_BL_DOWNLOAD>;
+		mode-recovery = <BOOT_RECOVERY>;
+		mode-bootloader = <BOOT_FASTBOOT>;
 	};
 };

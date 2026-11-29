@@ -1,4 +1,4 @@
-# RK3399 MID — 里程碑 1：只要能起来 + 有网 + 认 eMMC
+# RK3399-HST-D1 — 里程碑 1：只要能起来 + 有网 + 认 eMMC
 # 目标：Image 压到 30 MB 以内（boot 分区 = 32 MB，还要塞 initramfs）
 CONFIG_ARCH_ROCKCHIP=y
 CONFIG_PINCTRL_ROCKCHIP=y

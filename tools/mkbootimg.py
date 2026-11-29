@@ -22,7 +22,7 @@ def main() -> None:
     ap.add_argument("--ramdisk", default=None)
     ap.add_argument("--second", default=None)
     ap.add_argument("--cmdline", required=True)
-    ap.add_argument("--name", default="rk3399-mid")
+    ap.add_argument("--name", default="rk3399-hst-d1")
     ap.add_argument("--kernel-addr", default="0x02080000")
     ap.add_argument("--ramdisk-addr", default="0x04000000")
     ap.add_argument("--second-addr", default="0x0f000000")

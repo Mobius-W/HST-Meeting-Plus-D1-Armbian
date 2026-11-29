@@ -1,4 +1,4 @@
-# RK3399 MID — 里程碑1 极简配置（基底 = allnoconfig）
+# RK3399-HST-D1 — 里程碑1 极简配置（基底 = allnoconfig）
 # 思路：不从 defconfig 砍，而是从"什么都没有"开始只加需要的。
 # 目标：Image <= 12 MiB，给 boot 分区（32 MiB）留足余量。
 

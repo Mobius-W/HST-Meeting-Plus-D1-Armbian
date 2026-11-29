@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""RK3399-MID —— 把 armbian 标准 GPT 镜像转成「双 PARM」变体。
+"""RK3399-HST-D1 —— 把 armbian 标准 GPT 镜像转成「双 PARM」变体。
 
 背景（实测，非推测）
 --------------------

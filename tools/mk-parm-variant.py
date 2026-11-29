@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""RK3399-MID —— 把 armbian 产出的 GPT 镜像转换成「保留原厂 PARM + MBR 分区表」变体。
+"""RK3399-HST-D1 —— 把 armbian 产出的 GPT 镜像转换成「保留原厂 PARM + MBR 分区表」变体。
 
 为什么要这个变体
 ----------------

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RK3399-MID 触摸屏事件采集（无 evtest 环境用）
+"""RK3399-HST-D1 触摸屏事件采集（无 evtest 环境用）
 
 用法：
     python3 touchcap.py [秒数] [event 节点]

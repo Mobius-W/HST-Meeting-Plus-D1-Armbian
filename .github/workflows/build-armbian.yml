@@ -1,6 +1,6 @@
-name: Build Armbian image (RK3399-MID, mainline boot)
+name: Build Armbian image (RK3399-HST-D1, mainline boot)
 
-# 在 GitHub Actions 上用官方 armbian/build 源码编译 RK3399-MID 的完整 Armbian 镜像。
+# 在 GitHub Actions 上用官方 armbian/build 源码编译 RK3399-HST-D1 的完整 Armbian 镜像。
 # ★ 2026-11-15 路径1：引导链完全对齐 armbian 官方 rockpi-4b（binman-atf-mainline），
 #   产物 = 单个 u-boot-rockchip.bin 写到 LBA64；LBA64 IDB / LBA16384 FIT / MBR p1@32768。
 #   不产出 vendor PARM / LOADER@8192 / BL3X@16384，也不再有 -parm 变体。
@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   build:
-    name: Armbian rk3399-mid (${{ inputs.release || 'trixie' }})
+    name: Armbian rk3399-hst-d1 (${{ inputs.release || 'trixie' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 360
 
@@ -76,7 +76,7 @@ jobs:
           find build/userpatches -type f | sort
           echo
           echo "=== 板级配置（前 40 行） ==="
-          head -40 build/userpatches/config/boards/rk3399-mid.csc
+          head -40 build/userpatches/config/boards/rk3399-hst-d1.csc
 
       # ---------- 3. 主机依赖 ----------
       - name: Install build requirements
@@ -123,7 +123,7 @@ jobs:
           set -euo pipefail
           cd build
           ./compile.sh build \
-            BOARD=rk3399-mid \
+            BOARD=rk3399-hst-d1 \
             BRANCH=edge \
             RELEASE="${{ inputs.release || 'trixie' }}" \
             BUILD_DESKTOP="${{ inputs.desktop && 'yes' || 'no' }}" \
@@ -146,7 +146,7 @@ jobs:
           ls -la output/debs/*u-boot* 2>/dev/null || true
 
           mkdir -p ubootpkg
-          for DEB in output/debs/linux-u-boot-rk3399-mid-*.deb; do
+          for DEB in output/debs/linux-u-boot-rk3399-hst-d1-*.deb; do
             [ -e "$DEB" ] || continue
             echo "--- 解包 $DEB"
             dpkg-deb -x "$DEB" ubootpkg
@@ -319,7 +319,7 @@ jobs:
             cp -a "$f" out/boot-u-boot-rockchip.bin
           done
           # 确认本板 DTB 真的被注入并编译出来了
-          for f in $(find build -path '*boot/dts/rockchip/rk3399-mid.dtb' 2>/dev/null | head -3); do
+          for f in $(find build -path '*boot/dts/rockchip/rk3399-hst-d1.dtb' 2>/dev/null | head -3); do
             cp -a "$f" out/ 2>/dev/null || true
           done
           echo "=== out/ ==="
@@ -327,7 +327,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: armbian-rk3399-mid-${{ github.run_number }}
+          name: armbian-rk3399-hst-d1-${{ github.run_number }}
           path: out/*
           if-no-files-found: error
           retention-days: 30

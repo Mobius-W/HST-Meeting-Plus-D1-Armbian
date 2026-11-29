@@ -8,7 +8,7 @@
 | 设备 | HST Meeting Plus D1（Rockchip Sapphire + Excavator 参考设计的定制会议平板） |
 | SoC | RK3399，2×Cortex-A72 + 4×Cortex-A53，Mali-T860 MP4 |
 | 内存 / 存储 | 4 GB LPDDR4（2ch×2048 MB）/ 8 GB eMMC（DG4008） |
-| 目标系统 | Armbian noble，内核 `6.18.63-current-rockchip64`（mainline） |
+| 目标系统 | Armbian trixie (Debian 13)，内核 `7.3.6-edge-rockchip64`（Linux 7.3.y 滚动分支，mainline） |
 | 原厂系统 | Android（完整备份见 [`firmware/android-stock/`](firmware/android-stock/)） |
 | 编译方式 | GitHub Actions 云端编译，本地不需要交叉工具链 |
 | 仓库状态 | 公开 |
@@ -132,7 +132,7 @@ rkdeveloptool db firmware/loader/rk3399_loader_v1.30.130.bin
 
 # 4. 写整盘 Armbian 镜像（此时已是 Loader，但 db 之后坐标仍是物理地址）
 #    镜像来自 CI 产物，见 docs/适配过程.md
-rkdeveloptool wl 0 armbian-rk3399-mid-24.img
+rkdeveloptool wl 0 armbian-rk3399-mid-24.img   # 历史 v24 产物名（改名前）
 
 # 5. 复位、拔 OTG、冷启动
 rkdeveloptool rd
@@ -205,14 +205,14 @@ rkdeveloptool rd
 │   ├── loader/                     # RK3399 DDR loader + 重建 workflow
 │   └── README.md                   # 固件清单与大文件说明
 ├── armbian/
-│   ├── userpatches/config/boards/rk3399-mid.csc   # Armbian 板级配置
-│   ├── userpatches/kernel/archive/rockchip64-6.18/dt/rk3399-mid.dts  # 自编主 DTS
-│   └── userpatches/kernel/archive/rockchip64-6.18/*.patch
+│   ├── userpatches/config/boards/rk3399-hst-d1.csc   # Armbian 板级配置
+│   ├── userpatches/kernel/archive/rockchip64-7.3/dt/rk3399-hst-d1.dts  # 自编主 DTS（含 syscon-reboot-mode）
+│   └── userpatches/kernel/archive/rockchip64-7.3/*.patch
 ├── kernel-modules/
 │   ├── es7243/                     # ES7243 麦阵 ADC 驱动
 │   ├── hr8833/                     # AT8833 云台驱动（纯净版：仅 vendor ioctl，无诊断/状态机）
 │   └── gpioprobe/                  # GPIO 调试工具
-├── overlay/rk3399-mid-camera-regs.dts  # 摄像头寄存器覆盖
+├── overlay/rk3399-hst-d1-camera-regs.dts  # 摄像头寄存器覆盖
 ├── tools/                          # 构建、测试、诊断脚本
 ├── dist/                           # U-Boot 产物、DTB、测试脚本
 └── .github/workflows/              # CI：build-armbian.yml / build-uboot.yml / build-modules.yml

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-在设备上直接给 rk3399-mid.dtb 加「麦阵复合 codec」节点（免重编内核的快速验证路径）
+在设备上直接给 rk3399-hst-d1.dtb 加「麦阵复合 codec」节点（免重编内核的快速验证路径）
 
 做的事：
   1. 给 i2c1 下的 es7243@10 / es7243@12 补 phandle
-  2. 在根节点加 mic-array 节点（compatible = rockchip,rk3399-mid-audio）
+  2. 在根节点加 mic-array 节点（compatible = rockchip,rk3399-hst-d1-audio）
   3. 把 es7148-sound 的 codec sound-dai 从 audio-dac 改指向 mic-array
 
 用法：
-  dtc -I dtb -O dts -o /tmp/cur.dts /boot/dtb/rockchip/rk3399-mid.dtb
+  dtc -I dtb -O dts -o /tmp/cur.dts /boot/dtb/rockchip/rk3399-hst-d1.dtb
   python3 patch_dtb.py /tmp/cur.dts /tmp/new.dts
   dtc -I dts -O dtb -o /tmp/new.dtb /tmp/new.dts
 """
@@ -102,7 +102,7 @@ def main(src, dst):
     end = text.index(';', end) + 1
     node = f"""
 	mic-array {{
-		compatible = "rockchip,rk3399-mid-audio";
+		compatible = "rockchip,rk3399-hst-d1-audio";
 		#sound-dai-cells = <0x00>;
 		clocks = <{ph_cru} 0x59>;	/* SCLK_I2S_8CH_OUT = 89 */
 		clock-names = "mclk";

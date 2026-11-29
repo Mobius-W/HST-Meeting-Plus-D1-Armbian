@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * rk3399-mid 摄像头 raíl 补丁 overlay
+ * rk3399-hst-d1 摄像头 raíl 补丁 overlay
  *
  * 背景：这块板的 sony,imx307 三路供电（AVDD/DOVDD/DVDD）是硬连的，
  * vendor cam_board.xml 把它们标成 "NC"，DT 里没有任何 regulator 节点。
@@ -29,9 +29,9 @@
  *      这个"驱动报错但手读正常"的怪现象就是这么来的。）
  *
  * 用法（板上）：
- *   dtc -@ -I dts -O dtb -o /boot/overlay-user/rk3399-mid-camera-regs.dtbo \
- *       rk3399-mid-camera-regs.dts
- *   echo 'user_overlays=rk3399-mid-camera-regs' >> /boot/armbianEnv.txt
+ *   dtc -@ -I dts -O dtb -o /boot/overlay-user/rk3399-hst-d1-camera-regs.dtbo \
+ *       rk3399-hst-d1-camera-regs.dts
+ *   echo 'user_overlays=rk3399-hst-d1-camera-regs' >> /boot/armbianEnv.txt
  */
 /dts-v1/;
 /plugin/;

@@ -1,4 +1,4 @@
-name: Build out-of-tree modules (RK3399-MID)
+name: Build out-of-tree modules (RK3399-HST-D1)
 
 # 只编译 kernel-modules/ 下的树外驱动，不碰内核镜像，跑一次约 2 分钟。
 #
@@ -123,7 +123,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ko-rk3399-mid-${{ github.run_number }}
+          name: ko-rk3399-hst-d1-${{ github.run_number }}
           path: kernel-modules/**/*.ko
           if-no-files-found: error
           retention-days: 30
