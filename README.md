@@ -10,7 +10,7 @@
 ![Release](https://img.shields.io/badge/Release-trixie-30363D?style=flat-square)
 ![Boot](https://img.shields.io/badge/Boot-mainline-2EA043?style=flat-square)
 
-[下载镜像](#下载镜像) · [刷机](#刷机) · [刷完必做](#刷完必做) · [支持情况](#支持情况) · [常见问题](#常见问题) · [进阶](#进阶)
+[下载镜像](#下载镜像) · [刷机](#刷机) · [刷完验收](#刷完验收) · [支持情况](#支持情况) · [常见问题](#常见问题) · [进阶](#进阶)
 
 </div>
 
@@ -89,34 +89,18 @@ rkdeveloptool rd                                               # 复位
 > 3. 充电线 / 插错口 → 电脑看不到 `0x2207` 设备。换数据线、换下载口。
 > 4. 只拔电源适配器不算断电 → 带电池板状态残留。长按电源 15 s 放电。
 
-## 刷完必做
+## 刷完验收
 
-> [!WARNING]
-> **修 WiFi 5G，否则连不上。** v25 镜像刷机后，之前做过的 WiFi 优化会丢失：固件退回 2015 老版，5G 信道扫不到。SSH 进板后执行（SSID/密码不用动，仓库不存明文口令）：
-
-```bash
-# 用系统里已有的新固件覆盖老固件
-cp /lib/firmware/cypress/cyfmac43455-sdio.bin     /lib/firmware/brcm/brcmfmac43455-sdio.bin
-cp /lib/firmware/cypress/cyfmac43455-sdio.clm_blob /lib/firmware/brcm/brcmfmac43455-sdio.clm_blob
-
-# 持久化国家码 CN（否则 5G 信道受限）
-echo "options cfg80211 ieee80211_regdom=CN" > /etc/modprobe.d/cfg80211.conf
-
-# 重载驱动
-systemctl stop netplan-wpa-wlan0.service
-modprobe -r brcmfmac_cyw brcmfmac
-modprobe brcmfmac
-systemctl start netplan-wpa-wlan0.service
-```
-
-验证：`wpa_cli -i wlan0 status | grep wpa_state` 应为 `COMPLETED`，`iw dev wlan0 link` 能看到 5G 的 SSID。
-
-**首次验收清单**
+SSH 进板后逐条确认（默认账号 root；仓库不存明文口令）：
 
 - `uname -r` → `7.3.6-edge-rockchip64`
 - `cat /proc/asound/cards` → 声卡识别
 - `ls /dev/video*` → 摄像头节点
 - `systemctl --failed` → 应为空
+- WiFi 2.4G / 5G 均正常扫描并连接（5G 特殊信道问题见 [进阶](#进阶)）
+
+> [!NOTE]
+> 刷机后**不需要**做任何额外驱动修复，声卡、摄像头、WiFi 开箱即用。只有在特定 5G 信道下才可能需要刷网卡固件，见 [进阶](#进阶)。
 
 ## 支持情况
 
@@ -126,7 +110,7 @@ systemctl start netplan-wpa-wlan0.service
 | 显示 / 触摸 | 11.6″ eDP 1920×1080 + miniHDMI；GT9271 | 双屏可用；10 点触摸 |
 | 音频 | ES7148 DAC + 2×ES7243 麦阵 + HT4832 耳机功放 | 录放正常 |
 | 摄像头 | Sony IMX307 + rkisp1 | 稳定 30 fps |
-| 网络 | AP6255 WiFi/BT + 千兆 RGMII | 按 [刷完必做](#刷完必做) 修后 5G 可用 |
+| 网络 | AP6255 WiFi/BT + 千兆 RGMII | 开箱可用；CH36 等个别 5G 信道需刷固件，见 [进阶](#进阶) |
 | 电源 / 散热 | RK808 PMIC + CW2015 电量计 + gpio-fan | 风扇正常；电量计电压未补偿 |
 | 氛围灯 | SN3732A ×3 | 寄存器语义无手册，逆向中 |
 | 云台电机 | AT8833 双通道 H 桥 | ioctl 可用；板级疑似短路，驱动已挂起 |
@@ -139,12 +123,38 @@ systemctl start netplan-wpa-wlan0.service
 | --- | --- |
 | `rkdeveloptool ld` 看不到设备 | 数据线不支持数据传输，或没进 MaskROM，或插到了充电口 |
 | 刷完 HDMI 黑屏 | 先接 eDP 屏；判断系统是否起来请用 TTL 串口，别只看 HDMI |
-| 刷完 WiFi 连不上 5G | 见 [刷完必做](#刷完必做)，需覆盖固件并设国家码 |
+| 刷完 WiFi 连不上 5G | 先确认路由器信道；CH36 等信道因老固件不支持，见 [进阶](#进阶) 刷网卡固件 |
 | `reboot loader` 不进 Loader | 当前镜像不支持软进，请用物理按键（详见下方进阶） |
 | 网口灯亮但 SSH 不通 | link 灯亮 ≠ 内核跑起来，串口看启动日志 |
 | 刷错了 / 想回原厂 | 用整盘 backup 在 MaskROM 下写回，见 [刷机指南 §6](docs/刷机指南.md) |
 
 ## 进阶
+
+<details>
+<summary><b>刷机后 5GHz Wi-Fi 连不上？刷网卡固件</b></summary>
+
+**先确认是不是信道问题。** 这不是普遍现象：只有当路由器 5G 固定在 **CH36（5180 MHz）** 时才会遇到——镜像自带的老固件（7.45.69，2015 版）不支持该信道，导致扫不到或连不上。其它 5G 信道、以及 2.4G，开箱即用，无需处理。
+
+如果确认是 CH36，SSH 进板执行（SSID / 密码不用动，仓库不存明文口令）：
+
+```bash
+# 用系统里已有的新固件（7.45.234）覆盖老固件
+cp /lib/firmware/cypress/cyfmac43455-sdio.bin     /lib/firmware/brcm/brcmfmac43455-sdio.bin
+cp /lib/firmware/cypress/cyfmac43455-sdio.clm_blob /lib/firmware/brcm/brcmfmac43455-sdio.clm_blob
+
+# 持久化国家码 CN
+echo "options cfg80211 ieee80211_regdom=CN" > /etc/modprobe.d/cfg80211.conf
+
+# 重载驱动
+systemctl stop netplan-wpa-wlan0.service
+modprobe -r brcmfmac_cyw brcmfmac
+modprobe brcmfmac
+systemctl start netplan-wpa-wlan0.service
+```
+
+验证：`wpa_cli -i wlan0 status | grep wpa_state` 应为 `COMPLETED`。也可直接把路由器 5G 信道改到非 CH36 规避。
+
+</details>
 
 <details>
 <summary><b>自己构建 / 校验镜像</b></summary>
