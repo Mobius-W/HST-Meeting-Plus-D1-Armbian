@@ -69,25 +69,28 @@ f5f45b235a960aab05367d972d9f408a08598171fd8c5e3e276e3c45d6a9d908  Armbian-unoffi
 
 1. **备份全盘**（可回退）。原厂镜像超出 GitHub 单文件上限，本地路径与校验和见 [`firmware/android-stock/`](firmware/android-stock/)。
 2. **彻底断电**：带电池板要拔电池排线或长按电源键 15 s 放电。
-3. **进 MaskROM**：按住板载微动键 → 插 OTG 线到**下载口**（不是充电口）→ 上电 → 保持 2~3 s 松手。此时按键进的是 **Loader**，还需一步转换（见下）。
-4. **确认 MaskROM**：`rkdeveloptool ld` 必须显示 `Maskrom`。
+3. **进下载模式**：OTG 数据线先插到电脑**下载口**（不是充电口）→ 短接 `EMMC_CLKO → GND`（或把 AD_KEY 焊盘对 GND 短接）→ 上电 2~3 s → 松开。`ld` 应显示 `Maskrom` 或 `Loader`。
+4. **确认模式**：`rkdeveloptool ld` 必须显示 `Maskrom`；若显示 `Loader`，执行 `rd 3` 退回 MaskROM 并再 `ld` 确认。
 5. **写盘**：
 
 ```bash
 rkdeveloptool db firmware/loader/rk3399_loader_v1.30.130.bin   # 初始化 DDR
-rkdeveloptool rd 3                                             # Loader → MaskROM，再 ld 确认一次
-rkdeveloptool wl 0 <解压后的.img>                              # 整盘写入
+rkdeveloptool wl 0 <解压后的.img>                              # 整盘写入（必须已确认 Maskrom）
 rkdeveloptool rd                                               # 复位
 ```
 
 6. **冷启动验收**：拔 OTG、重新上电。TTL 串口 `ttyS2,1500000 8N1` 抓启动日志——**串口才是判据**，网口灯亮、HDMI 黑屏都不代表系统起没起来。
 
 > [!WARNING]
+> **这块板按键进不了 Loader——不要用"按住微动键上电"的通用方法。**
+> 板载微动键是 AD_KEY（分压按键），按住产生的是分压值而非低电平；而 BootROM 因 eMMC LBA64 有有效 IDB，不会 fallback 到 USB。11-14 已实测：按住微动键冷启、长轮询 120 分钟均无 `0x2207`。必须短接 `EMMC_CLKO → GND` 屏蔽 eMMC 引导（或 AD_KEY 焊盘直接对 GND）；短接点的电气辨识方法见 [刷机指南 §1](docs/刷机指南.md)。
+
+> [!WARNING]
 > **新手最容易踩的 4 个坑**
 > 1. 用 `.img.xz` 直接写 → 引导读不到 → 假死。先解压。
 > 2. 在 **Loader** 模式下 `wl 0` → 写到物理 LBA 8192，破坏原厂布局。必须 `ld` 显示 `Maskrom`。
 > 3. 充电线 / 插错口 → 电脑看不到 `0x2207` 设备。换数据线、换下载口。
-> 4. 只拔电源适配器不算断电 → 带电池板状态残留。长按电源 15 s 放电。
+> 4. 按住微动键以为能进 Loader → 等再久也不会枚举。按上面的短接法。
 
 ## 刷完验收
 
@@ -121,10 +124,10 @@ SSH 进板后逐条确认（默认账号 root；仓库不存明文口令）：
 
 | 现象 | 原因 / 处理 |
 | --- | --- |
-| `rkdeveloptool ld` 看不到设备 | 数据线不支持数据传输，或没进 MaskROM，或插到了充电口 |
+| `rkdeveloptool ld` 看不到设备 | 大多是没进下载模式：按键进不了，必须短接 `EMMC_CLKO→GND`；也可能是数据线/接口不对 |
 | 刷完 HDMI 黑屏 | 先接 eDP 屏；判断系统是否起来请用 TTL 串口，别只看 HDMI |
 | 刷完 WiFi 连不上 5G | 先确认路由器信道；CH36 等信道因老固件不支持，见 [进阶](#进阶) 刷网卡固件 |
-| `reboot loader` 不进 Loader | 当前镜像不支持软进，请用物理按键（详见下方进阶） |
+| `reboot loader` 不进 Loader | 当前镜像不支持软进；物理按键同样无效，请用短接法（详见 [刷机](#刷机)） |
 | 网口灯亮但 SSH 不通 | link 灯亮 ≠ 内核跑起来，串口看启动日志 |
 | 刷错了 / 想回原厂 | 用整盘 backup 在 MaskROM 下写回，见 [刷机指南 §6](docs/刷机指南.md) |
 
@@ -173,7 +176,7 @@ systemctl start netplan-wpa-wlan0.service
 - **音频**：麦阵/喇叭无声根因是 DTS 时钟 cell `0x56→0x59`，改 1 字节解决，硬件完好。[音频架构结论](docs/音频架构-重新梳理-ES8316壳与Linux参考-20261119.md)
 - **摄像头**：IMX307 `-EPIPE` 靠 crop + sensor rebind 解决。[根因文档](docs/camera/IMX307-EPIPE-根因-20261117.md)
 - **云台**：vendor ioctl `0x18/0x19/0x1a` 在 7.3 内核实测正常，v2.2 驱动按要求挂起。[云台文档](docs/云台-驱动定位语义v22与验收指南-20261122.md)
-- **`reboot loader` 不进 Loader**：Linux DTB 的 `syscon-reboot-mode` 写标准 magic `0x5242C301`，但本板 U-Boot 是 mainline binman-atf 架构，只认 `BOOT_BROM_DOWNLOAD=0xEF08A53C`，两套协议不通。软进需改 U-Boot，暂用物理按键。
+- **`reboot loader` 不进 Loader**：Linux DTB 的 `syscon-reboot-mode` 写标准 magic `0x5242C301`，但本板 U-Boot 是 mainline binman-atf 架构，只认 `BOOT_BROM_DOWNLOAD=0xEF08A53C`，两套协议不通。软进需改 U-Boot。注意这与物理按键进 Loader 是两条独立路径——按键属 BootROM 阶段、在 Linux 之前，不受此节点影响；但本板按键同样无效（AD_KEY 分压 + eMMC 有效 IDB），进下载模式只能用短接法。
 
 </details>
 
