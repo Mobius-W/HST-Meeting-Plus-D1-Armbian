@@ -2,124 +2,185 @@
 
 # HST Meeting Plus D1 Armbian
 
-**RK3399 会议平板（HST Meeting Plus D1）从原厂 Android 到 Armbian 的完整移植方案**
+**给 RK3399 会议平板刷上 Armbian：从原厂 Android 到 Debian trixie 的完整方案**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/Mobius-W/HST-Meeting-Plus-D1-Armbian/build-armbian.yml?branch=main&style=flat-square)](https://github.com/Mobius-W/HST-Meeting-Plus-D1-Armbian/actions/workflows/build-armbian.yml)
 ![Device](https://img.shields.io/badge/Device-RK3399-0A84FF?style=flat-square)
 ![Kernel](https://img.shields.io/badge/Kernel-7.3.6--edge-5E5CE6?style=flat-square)
 ![Release](https://img.shields.io/badge/Release-trixie-30363D?style=flat-square)
-![Boot](https://img.shields.io/badge/Boot-mainline%20binman--atf-2EA043?style=flat-square)
-![Host](https://img.shields.io/badge/Host-macOS%20%2B%20Linux-30363D?style=flat-square)
+![Boot](https://img.shields.io/badge/Boot-mainline-2EA043?style=flat-square)
 
-[快速开始](#快速开始) · [硬件与状态](#硬件与状态) · [驱动与修复](#驱动与修复) · [刷机](#刷机) · [构建校验](#构建校验) · [安全边界](#安全边界) · [文档导航](#文档导航) · [致谢](#致谢)
+[下载镜像](#下载镜像) · [刷机](#刷机) · [刷完必做](#刷完必做) · [支持情况](#支持情况) · [常见问题](#常见问题) · [进阶](#进阶)
 
 </div>
 
 ---
 
-本仓库提供板级 DTS、内核补丁、树外驱动、主机刷写脚本和经过 CI 校验的 Armbian 镜像。安装路径为原厂 Android → Loader/MaskROM → 整盘写入 Armbian，无需 SD 卡。
-
-[下载最新镜像（CI #29）](https://github.com/Mobius-W/HST-Meeting-Plus-D1-Armbian/actions/runs/46159763948) · [刷机指南](docs/刷机指南.md) · [打包说明](armbian/README.md) · [硬件权威清单](docs/硬件清单-驱动状态-20261116.md)
-
-> [!WARNING]
-> 刷写会替换现有系统，必须先备份全盘镜像。整盘 `wl 0` 前必须确认 `rkdeveloptool ld` 显示 `Maskrom`——Loader 模式下 `wl 0` 写到物理 LBA 8192，会破坏原厂布局。
-
-## 快速开始
-
-1. 准备 `rkdeveloptool` 和 DDR loader（见 [刷机指南 §0](docs/刷机指南.md)）；镜像与 `SHA256SUMS` 从 CI #29 产物下载。
-2. 彻底断电（带电池板要长按电源键 15 s 放电）→ 按住板载微动键 → 插 OTG 数据线 → 上电 → 保持 2~3 s 松开，进入 **Loader**（`0x2207:0x330c`）。
-3. `rkdeveloptool rd 3` 进 **MaskROM**，确认 `ld` 显示 `Maskrom`。
-4. `rkdeveloptool db <loader.bin>` 初始化 DDR → `rkdeveloptool wl 0 <解压后的 .img>` → `rkdeveloptool rd` 复位。
-5. 拔 OTG、冷启，TTL 串口 `ttyS2,1500000 8N1` 抓启动日志；首次登录完成后按 [刷机指南 §7](docs/刷机指南.md) 验收声卡、网卡与摄像头。
-
-> 必须是**解压后的 `.img`**。`rkdeveloptool` / `dd` / Win32DiskImager 都不认 `.img.xz`。
-
-## 硬件与状态
-
-| 部件 | 硬件 | 状态 |
-| --- | --- | --- |
-| SoC / GPU | RK3399，2×A72 + 4×A53，Mali-T860 MP4 | 6 核在线，官方 `rock-pi-4` defconfig |
-| RAM / eMMC | 4 GB LPDDR4（2ch×2048 MB）/ 8 GB eMMC DG4008 | 丝印 + TTL 训练日志双证；**不是 DDR3** |
-| 显示 / 触摸 | 11.6″ eDP 1920×1080@60 + miniHDMI 2.0；Goodix GT9271 | 双屏实测；HDMI 最大 1920×1080（依赖 sink EDID）；10 点触摸 20 s 零误触 |
-| 音频 | ES7148 DAC + 2×ES7243 麦阵 + HT4832 耳机功放 | 录放全链路闭环；根因是 DTS 时钟 cell `0x56→0x59`，一个字节修好 |
-| 摄像头 | Sony IMX307 @ i2c4 `0x1a` + rkisp1 | 稳定 30 fps；`-EPIPE` 靠 crop + sensor rebind 解决 |
-| 网络 | AP6255 (BCM4345C0) Wi-Fi/BT + 千兆 RGMII | Wi-Fi 5G 已连（固件 7.45.234 + 国家码 CN）；有线 1 Gbps |
-| 电源 / 散热 | RK808 PMIC + CW2015 电量计 + gpio-fan |  regulator 全 enabled；风扇 3000 rpm；电量计电压未补偿 |
-| 氛围灯 | SN3732A ×3 @ i2c6 | 寄存器语义无手册，原厂 APK JNI 控制，逆向中 |
-| 云台电机 | AT8833 双通道 H 桥（杭州中科微） | ioctl 在 7.3 内核可用；板级 AOUT 疑似短路，驱动已挂起 |
-
-状态符号与逐项证据链见 [硬件权威清单](docs/硬件清单-驱动状态-20261116.md)。
-
-## 驱动与修复
-
 > [!IMPORTANT]
-> 麦阵录音无声和喇叭/耳机播放无声是**同一个根因**：DTS 里 `mic-array clocks` 写成 `SCLK_I2S0_8CH`(0x56)，应为 `SCLK_I2S_8CH_OUT`(0x59)。改 1 字节 DTB 后全部解决，硬件全程完好。不要再往芯片损坏或 HAL 控件方向排查。
+> **先确认你的板子。** 本项目只适用于 **RK3399 HST Meeting Plus D1 会议平板**（4 GB LPDDR4 + 8 GB eMMC + 11.6″ eDP 屏 + 带电池）。
+> 同为 RK3399 的 **WF7000A 等其它板子不适用**——SoC 相同不代表显示/启动链相同，刷进去点不亮。不确定就先看 [硬件识别](#先确认板子)。
 
-- **音频**：ES7148（纯 I2S，无 I²C）+ 2×ES7243；耳机 EN 由 `ht4832-en.service` 常驻拉高。详见 [音频架构结论](docs/音频架构-重新梳理-ES8316壳与Linux参考-20261119.md)。
-- **摄像头**：IMX307 + rkisp1，需给 `isp:2` 与 resizer 设 crop，并做 sensor rebind。详见 [IMX307 根因](docs/camera/IMX307-EPIPE-根因-20261117.md)。
-- **Wi-Fi**：v25 重刷会丢失 11-16 的优化，需重新覆盖 `cyfmac43455-sdio` 7.45.234 并持久化 `ieee80211_regdom=CN`，否则 5G 扫不到、2.4G 连上 62 s 被踢。
-- **云台**：vendor ioctl `0x18/0x19/0x1a` 在 7.3 内核实测正常、`ocp=0`；v2.2 驱动（定位语义 + OCP 状态机）已交付但按要求挂起。详见 [云台文档](docs/云台-驱动定位语义v22与验收指南-20261122.md)。
-- **`reboot loader`**：当前镜像**不生效**。Linux DTB 已补 `syscon-reboot-mode` 并实测加载（magic `0x5242C301`），但本板 U-Boot 是 mainline binman-atf 架构，只认 `BOOT_BROM_DOWNLOAD=0xEF08A53C` 才回下载模式——两套 magic 协议不通。要软进 Loader 需改 U-Boot，暂用物理按键。
+## 一分钟了解
 
-## 刷机
+本仓库提供经过 CI 校验的 Armbian 镜像，以及配套的板级 DTS、内核补丁和刷机工具。安装路径是 **原厂 Android → MaskROM → 整盘写入 Armbian**，不需要 SD 卡。
 
-动手前必读 [刷机指南](docs/刷机指南.md)。关键事实：
+整个过程约 20 分钟，需要的只有：一台电脑、一根 **OTG 数据线**、`rkdeveloptool` 和镜像文件。
 
-- 板载微动按钮 = **Reset**，长按上电进 **Loader**，不是 MaskROM。
-- Loader → MaskROM 用 `rkdeveloptool rd 3`；无参数 `rd` 回正常启动。
-- 带电池，只拔适配器不彻底；彻底断电要拔电池排线或长按电源键 15 s 放电。
-- `rk3399_loader_v1.30.130.bin`（454,990 B）可由 Rockchip `rkbin` 重建，见 [loader 索引](firmware/loader/) 与 [重建 workflow](firmware/loader/build-rk3399-loader.yml)。同 SoC 的 loader 通用，它只初始化 DDR 和 USB。
+## 先确认板子
 
-```bash
-rkdeveloptool ld                    # 确认 Maskrom
-rkdeveloptool db firmware/loader/rk3399_loader_v1.30.130.bin
-rkdeveloptool wl 0 <解压后的.img>
-rkdeveloptool rd
-```
+对上这几条再往下刷：
 
-回退原厂：全盘镜像 7.2 GB 超出 GitHub 单文件上限，本地路径与校验和见 [`firmware/android-stock/`](firmware/android-stock/)。
+- SoC 为 RK3399，内存 4 GB、eMMC 8 GB
+- 11.6″ eDP 屏（1920×1080），带电池，板载微动按键
+- 拆机丝印或原厂系统里能看到 HST Meeting Plus D1 相关标识
 
-## 构建校验
+更细的硬件证据（含逐器件实测）见 [硬件权威清单](docs/硬件清单-驱动状态-20261116.md)。
 
-基线为 `trixie / edge / 7.3.6 / minimal`，mainline 引导链（IDB + FIT/TF-A）。内核跟随 `branch:linux-7.3.y` 滚动分支——不要钉死 `tag:v7.3.3`，会与 Armbian 自带 7.3 补丁集失配（RK3562 RGA2e、RK3588 HDMI-QP），CI #27 已实证失败。CI 会预检补丁顺序、校验引导锚点（LBA0 `55aa` / LBA64 `3b8cdcfc` / LBA16384 `d00dfeed`）后才收集产物。
+## 下载镜像
 
-2026-11-28 基线：[CI #29](https://github.com/Mobius-W/HST-Meeting-Plus-D1-Armbian/actions/runs/46159763948)（id `46159763948`，commit `dfe17be`）成功。镜像 SHA256：
+当前镜像来自 [CI #29](https://github.com/Mobius-W/HST-Meeting-Plus-D1-Armbian/actions/runs/46159763948)（commit `dfe17be`），点进 run 页面底部 **Artifacts** 下载。
+
+| 文件 | 说明 |
+| --- | --- |
+| `Armbian-unofficial_..._trixie_edge_7.3.6_minimal.img` | 完整系统，整盘写入用 |
+| `SHA256SUMS` | 校验用，务必核对后再刷 |
 
 ```
 f5f45b235a960aab05367d972d9f408a08598171fd8c5e3e276e3c45d6a9d908  Armbian-unofficial_26.11.0-trunk_Rk3399-mid_trixie_edge_7.3.6_minimal.img
 ```
 
 > [!NOTE]
-> 该镜像在设备改名 `RK3399-HST-D1` **之前**构建（commit `dfe17be`），镜像内 hostname、声卡名、deb 名、DTB 名仍是 `rk3399-mid`。源码、配置、CI 已全部改为新名（commit `107f8d9`），下次 CI 重建才带新名。文件名是历史产物标识，不可改写。
+> 镜像是改名前构建的，所以文件名和刷好后的 hostname 仍是 `rk3399-mid`。源码/配置/CI 已统一改名 `RK3399-HST-D1`，属正常现象，不影响使用。历史产物名不能改写。
 
-<details>
-<summary><b>本地预检与产物说明</b></summary>
+## 刷机
 
-```sh
-bash tools/preflight-build.sh
+完整命令与失败处理见 [刷机指南](docs/刷机指南.md)。下面是最简路径。
+
+**前置准备**
+
+| 你需要 | 注意 |
+| --- | --- |
+| `rkdeveloptool` | 编译方法见 [刷机指南 §0](docs/刷机指南.md) |
+| DDR loader | `firmware/loader/rk3399_loader_v1.30.130.bin`，同 SoC 通用，只初始化 DDR 和 USB |
+| **OTG 数据线** | ⚠️ 必须能传数据，**充电线不行**（`ld` 会看不到设备） |
+| 解压后的 `.img` | ⚠️ 不能拿 `.img.xz` 直接写，`rkdeveloptool`/`dd`/Win32DiskImager 都不认 |
+
+**步骤**
+
+1. **备份全盘**（可回退）。原厂镜像超出 GitHub 单文件上限，本地路径与校验和见 [`firmware/android-stock/`](firmware/android-stock/)。
+2. **彻底断电**：带电池板要拔电池排线或长按电源键 15 s 放电。
+3. **进 MaskROM**：按住板载微动键 → 插 OTG 线到**下载口**（不是充电口）→ 上电 → 保持 2~3 s 松手。此时按键进的是 **Loader**，还需一步转换（见下）。
+4. **确认 MaskROM**：`rkdeveloptool ld` 必须显示 `Maskrom`。
+5. **写盘**：
+
+```bash
+rkdeveloptool db firmware/loader/rk3399_loader_v1.30.130.bin   # 初始化 DDR
+rkdeveloptool rd 3                                             # Loader → MaskROM，再 ld 确认一次
+rkdeveloptool wl 0 <解压后的.img>                              # 整盘写入
+rkdeveloptool rd                                               # 复位
 ```
 
-产物清单、与 v24 的差异、内核 deb 命名见 [v25 构建说明](dist/v25-7.3-trixie/README-构建说明.md)；构建流水线见 [armbian 构建流水线](docs/armbian-构建流水线.md)。
+6. **冷启动验收**：拔 OTG、重新上电。TTL 串口 `ttyS2,1500000 8N1` 抓启动日志——**串口才是判据**，网口灯亮、HDMI 黑屏都不代表系统起没起来。
+
+> [!WARNING]
+> **新手最容易踩的 4 个坑**
+> 1. 用 `.img.xz` 直接写 → 引导读不到 → 假死。先解压。
+> 2. 在 **Loader** 模式下 `wl 0` → 写到物理 LBA 8192，破坏原厂布局。必须 `ld` 显示 `Maskrom`。
+> 3. 充电线 / 插错口 → 电脑看不到 `0x2207` 设备。换数据线、换下载口。
+> 4. 只拔电源适配器不算断电 → 带电池板状态残留。长按电源 15 s 放电。
+
+## 刷完必做
+
+> [!WARNING]
+> **修 WiFi 5G，否则连不上。** v25 镜像刷机后，之前做过的 WiFi 优化会丢失：固件退回 2015 老版，5G 信道扫不到。SSH 进板后执行（SSID/密码不用动，仓库不存明文口令）：
+
+```bash
+# 用系统里已有的新固件覆盖老固件
+cp /lib/firmware/cypress/cyfmac43455-sdio.bin     /lib/firmware/brcm/brcmfmac43455-sdio.bin
+cp /lib/firmware/cypress/cyfmac43455-sdio.clm_blob /lib/firmware/brcm/brcmfmac43455-sdio.clm_blob
+
+# 持久化国家码 CN（否则 5G 信道受限）
+echo "options cfg80211 ieee80211_regdom=CN" > /etc/modprobe.d/cfg80211.conf
+
+# 重载驱动
+systemctl stop netplan-wpa-wlan0.service
+modprobe -r brcmfmac_cyw brcmfmac
+modprobe brcmfmac
+systemctl start netplan-wpa-wlan0.service
+```
+
+验证：`wpa_cli -i wlan0 status | grep wpa_state` 应为 `COMPLETED`，`iw dev wlan0 link` 能看到 5G 的 SSID。
+
+**首次验收清单**
+
+- `uname -r` → `7.3.6-edge-rockchip64`
+- `cat /proc/asound/cards` → 声卡识别
+- `ls /dev/video*` → 摄像头节点
+- `systemctl --failed` → 应为空
+
+## 支持情况
+
+| 部件 | 规格 | 刷机后状态 |
+| --- | --- | --- |
+| SoC / 内存 / 存储 | RK3399 / 4 GB LPDDR4 / 8 GB eMMC | 6 核在线，官方 `rock-pi-4` defconfig |
+| 显示 / 触摸 | 11.6″ eDP 1920×1080 + miniHDMI；GT9271 | 双屏可用；10 点触摸 |
+| 音频 | ES7148 DAC + 2×ES7243 麦阵 + HT4832 耳机功放 | 录放正常 |
+| 摄像头 | Sony IMX307 + rkisp1 | 稳定 30 fps |
+| 网络 | AP6255 WiFi/BT + 千兆 RGMII | 按 [刷完必做](#刷完必做) 修后 5G 可用 |
+| 电源 / 散热 | RK808 PMIC + CW2015 电量计 + gpio-fan | 风扇正常；电量计电压未补偿 |
+| 氛围灯 | SN3732A ×3 | 寄存器语义无手册，逆向中 |
+| 云台电机 | AT8833 双通道 H 桥 | ioctl 可用；板级疑似短路，驱动已挂起 |
+
+状态符号与逐项实测证据见 [硬件权威清单](docs/硬件清单-驱动状态-20261116.md)。
+
+## 常见问题
+
+| 现象 | 原因 / 处理 |
+| --- | --- |
+| `rkdeveloptool ld` 看不到设备 | 数据线不支持数据传输，或没进 MaskROM，或插到了充电口 |
+| 刷完 HDMI 黑屏 | 先接 eDP 屏；判断系统是否起来请用 TTL 串口，别只看 HDMI |
+| 刷完 WiFi 连不上 5G | 见 [刷完必做](#刷完必做)，需覆盖固件并设国家码 |
+| `reboot loader` 不进 Loader | 当前镜像不支持软进，请用物理按键（详见下方进阶） |
+| 网口灯亮但 SSH 不通 | link 灯亮 ≠ 内核跑起来，串口看启动日志 |
+| 刷错了 / 想回原厂 | 用整盘 backup 在 MaskROM 下写回，见 [刷机指南 §6](docs/刷机指南.md) |
+
+## 进阶
+
+<details>
+<summary><b>自己构建 / 校验镜像</b></summary>
+
+基线为 `trixie / edge / 7.3.6 / minimal`，mainline 引导链（IDB + FIT/TF-A）。内核跟随 `branch:linux-7.3.y` 滚动分支，不要钉死 `tag:v7.3.3`（与 Armbian 7.3 补丁集失配，CI #27 已实证失败）。CI 预检通过后才收集产物，并校验引导锚点：LBA0 `55aa` / LBA64 `3b8cdcfc` / LBA16384 `d00dfeed`。
+
+本地预检：`bash tools/preflight-build.sh`。产物清单与内核 deb 命名见 [v25 构建说明](dist/v25-7.3-trixie/README-构建说明.md)，流水线见 [armbian 构建流水线](docs/armbian-构建流水线.md) 与 [打包说明](armbian/README.md)。
 
 </details>
 
-## 安全边界
+<details>
+<summary><b>驱动根因与取证记录</b></summary>
 
-保持原厂分区表与 boot0 硬件分区不变。只写从 CI 产物解压出的 `.img` 并核对 SHA256；不要重建签名链、烧写 eFuse，或写 eMMC 硬件 `boot0`/`boot1`/`boot2`。整盘写入前确认设备处于 MaskROM，Loader 下写盘坐标系不同。仓库不存任何明文口令。
+以下都是开发期已解决的问题，刷机包里已修好，普通用户无需处理：
 
-## 文档导航
+- **音频**：麦阵/喇叭无声根因是 DTS 时钟 cell `0x56→0x59`，改 1 字节解决，硬件完好。[音频架构结论](docs/音频架构-重新梳理-ES8316壳与Linux参考-20261119.md)
+- **摄像头**：IMX307 `-EPIPE` 靠 crop + sensor rebind 解决。[根因文档](docs/camera/IMX307-EPIPE-根因-20261117.md)
+- **云台**：vendor ioctl `0x18/0x19/0x1a` 在 7.3 内核实测正常，v2.2 驱动按要求挂起。[云台文档](docs/云台-驱动定位语义v22与验收指南-20261122.md)
+- **`reboot loader` 不进 Loader**：Linux DTB 的 `syscon-reboot-mode` 写标准 magic `0x5242C301`，但本板 U-Boot 是 mainline binman-atf 架构，只认 `BOOT_BROM_DOWNLOAD=0xEF08A53C`，两套协议不通。软进需改 U-Boot，暂用物理按键。
 
-本仓库按时间线产生大量取证文档，其中部分结论**后来被推翻**。按文件日期顺序读会被作废结论误导。
+</details>
+
+<details>
+<summary><b>文档导航（按时间线产生，部分结论后来被推翻）</b></summary>
+
+按文件日期顺序读会被作废结论误导，建议从导航入口进：
 
 → [文档导航：从取证弯路到最终结论](docs/文档导航-从取证弯路到最终结论.md)
 
 | 主题 | 入口 |
 | --- | --- |
-| 硬件权威清单（逐器件实测证据） | [硬件清单-驱动状态](docs/硬件清单-驱动状态-20261116.md) |
 | 从原厂 Android 到当前的完整适配过程 | [适配过程](docs/适配过程.md) |
-| 刷机命令与失败处理 | [刷机指南](docs/刷机指南.md) |
 | 芯片手册 / 硬件原始事实 / 一手资料 | [开发资料索引](docs/开发资料/README.md) |
 | 产品规划（数字人 Agent / PRD / Bot 体系） | [下一步开发规划](docs/下一步开发规划-数字人Agent-20261125.md) · [产品需求规格](docs/产品需求规格-20261125.md) |
+
+</details>
 
 ## 致谢
 
