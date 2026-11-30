@@ -14,7 +14,7 @@
 | 原厂全盘镜像 | `rescue/rk3399-mid-emmc-full-20261110.img` | 7,820,083,200 B（7.2 GiB） | ❌ 超上限，留本地 |
 | Armbian 整盘镜像 | CI 产物 | ~1.7 GiB | ❌ 超上限，走 Actions artifact |
 
-> 大文件获取方式：Armbian 镜像用仓库的 `.github/workflows/build-armbian.yml` 自己编译（约 69 分钟）；原厂大分区需从原机备份（方法见 [`docs/适配过程.md`](../docs/适配过程.md) 阶段 0）。
+> 大文件获取方式：Armbian 镜像用仓库的 `.github/workflows/build-armbian.yml` 自己编译；原厂大分区需从原机备份（Rockusb Loader 全盘 `rl` 读回，见 [`刷机指南`](../docs/刷机指南.md)）。
 
 ## 校验和
 

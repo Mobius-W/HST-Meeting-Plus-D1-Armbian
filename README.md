@@ -181,17 +181,12 @@ systemctl start netplan-wpa-wlan0.service
 </details>
 
 <details>
-<summary><b>文档导航（按时间线产生，部分结论后来被推翻）</b></summary>
-
-按文件日期顺序读会被作废结论误导，建议从导航入口进：
-
-→ [文档导航：从取证弯路到最终结论](docs/文档导航-从取证弯路到最终结论.md)
+<summary><b>文档索引</b></summary>
 
 | 主题 | 入口 |
 | --- | --- |
-| 从原厂 Android 到当前的完整适配过程 | [适配过程](docs/适配过程.md) |
+| 板级文档索引 | [文档导航](docs/文档导航-从取证弯路到最终结论.md) |
 | 芯片手册 / 硬件原始事实 / 一手资料 | [开发资料索引](docs/开发资料/README.md) |
-| 产品规划（数字人 Agent / PRD / Bot 体系） | [下一步开发规划](docs/下一步开发规划-数字人Agent-20261125.md) · [产品需求规格](docs/产品需求规格-20261125.md) |
 
 </details>
 
