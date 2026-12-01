@@ -71,9 +71,23 @@
 	/*
 	 * 背光：vendor  pwms=<&pwm0 0 25000 0>  enable-gpios=<&gpio1 RK_PB5 ACTIVE_HIGH>
 	 * 与 excavator 完全一致。
+	 *
+	 * ★ 2026-12-01 开机白边闪修复：加 post-pwm-on-delay-ms=2000。
+	 * pwm_bl probe 首次上电也会走 pwm_backlight_power_on()，在 PWM enable
+	 * 之后、enable-gpio 拉高之前 msleep(this)。本板 panel/eDP 要到 ~1.8s
+	 * 才完成链路训练、fb0 在 ~2.1s 注册；背光 GPIO 若立即拉高，panel 尚未
+	 * 出有效图像 ⇒ 屏幕边缘闪白边、中间黑（用户实测）。延迟 2s 后拉高，
+	 * 恰好与 plymouth DRM renderer 就绪（~2.1s）对齐：黑屏 → 进度条 → 登录。
+	 * 源码依据 v7.3 drivers/video/backlight/pwm_bl.c（post_pwm_on_delay 在
+	 * probe 首次上电路径同样生效）。
+	 * 2026-12-01 实机验证：dtc 热编 DTB 替换上机，/proc/device-tree 读回
+	 * =0x7d0、plymouth start→quit 全程运行、fb0 240x67 注册，OK。
+	 * 注：此改动需下次 CI 重建才会进镜像；当前板为热改 DTB（备份
+	 * rk3399-mid.dtb.bak-before-plymouth-20261201）。
 	 */
 	backlight: backlight {
 		compatible = "pwm-backlight";
+		post-pwm-on-delay-ms = <2000>;
 		brightness-levels = <
 			  0   1   2   3   4   5   6   7
 			  8   9  10  11  12  13  14  15
