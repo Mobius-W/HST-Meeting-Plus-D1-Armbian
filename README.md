@@ -100,10 +100,10 @@ SSH 进板后逐条确认（默认账号 root；仓库不存明文口令）：
 - `cat /proc/asound/cards` → 声卡识别
 - `ls /dev/video*` → 摄像头节点
 - `systemctl --failed` → 应为空
-- WiFi 2.4G / 5G 均正常扫描并连接（5G 特殊信道问题见 [进阶](#进阶)）
+- WiFi 2.4G / 5G 均正常扫描并连接；`cat /etc/modprobe.d/cfg80211.conf` 应含 `ieee80211_regdom=CN`
 
 > [!NOTE]
-> 刷机后**不需要**做任何额外驱动修复，声卡、摄像头、WiFi 开箱即用。只有在特定 5G 信道下才可能需要刷网卡固件，见 [进阶](#进阶)。
+> 刷机后**不需要**做任何额外驱动修复，声卡、摄像头、WiFi 开箱即用。5GHz 固件与 CN 国家码已在打包期固化（v27.02 及更早的旧镜像仍需手工补，见 [进阶](#进阶)）。
 
 ## 支持情况
 
@@ -113,7 +113,7 @@ SSH 进板后逐条确认（默认账号 root；仓库不存明文口令）：
 | 显示 / 触摸 | 11.6″ eDP 1920×1080 + miniHDMI；GT9271 | 双屏可用；10 点触摸 |
 | 音频 | ES7148 DAC + 2×ES7243 麦阵 + HT4832 耳机功放 | 录放正常 |
 | 摄像头 | Sony IMX307 + rkisp1 | 稳定 30 fps |
-| 网络 | AP6255 WiFi/BT + 千兆 RGMII | 开箱可用；CH36 等个别 5G 信道需刷固件，见 [进阶](#进阶) |
+| 网络 | AP6255 WiFi/BT + 千兆 RGMII | 开箱可用；5GHz 固件 + CN 国家码已固化进镜像，CH36 可用 |
 | 电源 / 散热 | RK808 PMIC + CW2015 电量计 + gpio-fan | 风扇正常；电量计电压未补偿 |
 | 氛围灯 | SN3732A ×3 | 寄存器语义无手册，逆向中 |
 | 云台电机 | AT8833 双通道 H 桥 | ioctl 可用；板级疑似短路，驱动已挂起 |
@@ -126,7 +126,7 @@ SSH 进板后逐条确认（默认账号 root；仓库不存明文口令）：
 | --- | --- |
 | `rkdeveloptool ld` 看不到设备 | 大多是没进下载模式：按键进不了，必须短接 `EMMC_CLKO→GND`；也可能是数据线/接口不对 |
 | 刷完 HDMI 黑屏 | 先接 eDP 屏；判断系统是否起来请用 TTL 串口，别只看 HDMI |
-| 刷完 WiFi 连不上 5G | 先确认路由器信道；CH36 等信道因老固件不支持，见 [进阶](#进阶) 刷网卡固件 |
+| 刷完 WiFi 连不上 5G | 新镜像已固化固件与 CN 国家码；旧镜像（≤v27.02）见 [进阶](#进阶) 手工补 |
 | `reboot loader` 不进 Loader | 当前镜像不支持软进；物理按键同样无效，请用短接法（详见 [刷机](#刷机)） |
 | 网口灯亮但 SSH 不通 | link 灯亮 ≠ 内核跑起来，串口看启动日志 |
 | 刷错了 / 想回原厂 | 用整盘 backup 在 MaskROM 下写回，见 [刷机指南 §6](docs/刷机指南.md) |
@@ -134,28 +134,32 @@ SSH 进板后逐条确认（默认账号 root；仓库不存明文口令）：
 ## 进阶
 
 <details>
-<summary><b>刷机后 5GHz Wi-Fi 连不上？刷网卡固件</b></summary>
+<summary><b>5GHz Wi-Fi：固件与国家码已在打包期固化</b></summary>
 
-**先确认是不是信道问题。** 这不是普遍现象：只有当路由器 5G 固定在 **CH36（5180 MHz）** 时才会遇到——镜像自带的老固件（7.45.69，2015 版）不支持该信道，导致扫不到或连不上。其它 5G 信道、以及 2.4G，开箱即用，无需处理。
-
-如果确认是 CH36，SSH 进板执行（SSID / 密码不用动，仓库不存明文口令）：
+**2026-12-02 起的镜像不需要再手工修 5G。** 以前刷完机要 SSH 进去做两步（换固件 + 写国家码），原因是镜像自带的 7.45.69 固件不支持 **CH36（5180 MHz）**，且国家码回落。现在这两步在 Armbian 构建阶段完成，CI 会从最终镜像里读回校验：
 
 ```bash
-# 用系统里已有的新固件（7.45.234）覆盖老固件
+# 刷机后可核对（应看到 regdom=CN 与固件指纹）
+cat /etc/modprobe.d/cfg80211.conf
+cat /etc/hst-d1-wifi-firmware.sha256
+```
+
+底层做法：把系统自带的 `cypress/cyfmac43455-sdio.bin`（7.45.234）覆盖到 `brcm/`，并写 `options cfg80211 ieee80211_regdom=CN`。`CONFIG_CFG80211=m`，所以 modprobe 配置确实生效。
+
+**如果刷的是旧镜像（v27.02 及之前）**，仍可在板上手工补同样的两步：
+
+```bash
 cp /lib/firmware/cypress/cyfmac43455-sdio.bin     /lib/firmware/brcm/brcmfmac43455-sdio.bin
 cp /lib/firmware/cypress/cyfmac43455-sdio.clm_blob /lib/firmware/brcm/brcmfmac43455-sdio.clm_blob
-
-# 持久化国家码 CN
 echo "options cfg80211 ieee80211_regdom=CN" > /etc/modprobe.d/cfg80211.conf
 
-# 重载驱动
 systemctl stop netplan-wpa-wlan0.service
 modprobe -r brcmfmac_cyw brcmfmac
 modprobe brcmfmac
 systemctl start netplan-wpa-wlan0.service
 ```
 
-验证：`wpa_cli -i wlan0 status | grep wpa_state` 应为 `COMPLETED`。也可直接把路由器 5G 信道改到非 CH36 规避。
+验证：`wpa_cli -i wlan0 status | grep wpa_state` 应为 `COMPLETED`；`iw reg get` 应显示 `country CN`。
 
 </details>
 

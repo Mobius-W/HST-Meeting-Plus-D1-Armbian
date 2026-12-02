@@ -10,6 +10,7 @@ armbian/
 ├── blobs/                                      # 板级二进制资源
 └── userpatches/
     ├── config/boards/rk3399-hst-d1.csc          # 板级配置（BOARD_NAME / BOOT_FDT_FILE）
+    ├── customize-image-host.sh                  # 打包期固化 43455 固件 + regdom=CN（host 侧 source）
     ├── kernel/archive/rockchip64-7.3/
     │   ├── 0001-misc-add-rk3399-drivers.patch   # ES7243 / hr8833 树外驱动注入
     │   ├── 0002-media-i2c-add-imx307.patch      # IMX307 sensor 驱动
@@ -33,7 +34,8 @@ armbian/
 - **内核分支不要钉死 tag**：`tag:v7.3.3` 与 Armbian 自带 7.3 补丁集失配（RK3562 RGA2e、RK3588 HDMI-QP），CI #27 已实证失败。必须跟随 `branch:linux-7.3.y`。
 - **edge 产物命名**：内核 deb 是 `linux-image-edge-rockchip64_*.deb`，不是 `linux-image-current-*`。CI 已针对这点加断言。
 - **引导锚点**：镜像 LBA0 `55aa` / LBA64 `3b8cdcfc` / LBA16384 `d00dfeed`。锚点不对会假死，冷启动救不回。
-- **改名遗留**：当前 v25 镜像在 commit `107f8d9` 改名之前构建，镜像内仍是 `rk3399-mid`；源码与 CI 已是新名。下次 CI 重建才带新名。
+- **改名遗留**：v25 镜像在 commit `107f8d9` 改名之前构建，镜像内仍是 `rk3399-mid`；后续 CI 重建已带新名。
+- **5GHz 固化（2026-12-02 起）**：“换 43455 固件 + `options cfg80211 ieee80211_regdom=CN`”不再是刷机后手工步骤。Armbian `customize_image()` 在 chroot 前 source `customize-image-host.sh`（host 侧），把 cypress 7.45.234 覆盖到 `brcm/`，写国家码配置与指纹标记；CI 再从最终 img 的 rootfs（LBA32768 分区）用 `debugfs` 读回硬校验。源固件来自 rootfs 自带 `linux-firmware`，缺失即构建失败——不出半吊子镜像。
 
 ## 本地预检
 

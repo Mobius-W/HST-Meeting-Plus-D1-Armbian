@@ -77,6 +77,12 @@ jobs:
           echo
           echo "=== 板级配置（前 40 行） ==="
           head -40 build/userpatches/config/boards/rk3399-hst-d1.csc
+          echo
+          # 2026-12-02: 5GHz 固件覆盖 + 国家码在打包期固化，脚本语法先自检，
+          # 别等镜像打完才发现 host 脚本写错（它是被 source 的，语法错会拖垮整条流水线）。
+          echo "=== customize-image-host.sh 语法自检 ==="
+          bash -n build/userpatches/customize-image-host.sh
+          echo "OK: customize-image-host.sh"
 
       # ---------- 3. 主机依赖 ----------
       - name: Install build requirements
@@ -280,6 +286,43 @@ jobs:
               print("::error::镜像 LBA64 区与 deb 内 u-boot-rockchip.bin 不一致")
               sys.exit(1)
           PY
+
+      # ---------- 5.5 固化项硬校验：从最终 img 的 rootfs 直接读回 ----------
+      # 2026-12-02：以前这两步是刷机后手工做的，v27.02 漏掉导致 5GHz 连不上。
+      # 现在必须证明它们真的进了镜像，不能只看构建日志里"执行过"。
+      - name: Verify 5GHz firmware and regdom baked into image
+        run: |
+          set -euo pipefail
+          IMG=$(ls output/images/*.img 2>/dev/null | head -1 || true)
+          [ -n "$IMG" ] || { echo "::error::没有 img，无法校验固化项"; exit 1; }
+          # rootfs 是 MBR p1 @ LBA32768（512B/扇区）
+          LOOP=$(sudo losetup -f --show --offset $((32768 * 512)) "$IMG")
+          trap 'sudo losetup -d "$LOOP" 2>/dev/null || true' EXIT
+          echo "=== /etc/modprobe.d/cfg80211.conf (from final image) ==="
+          sudo debugfs -R 'cat /etc/modprobe.d/cfg80211.conf' "$LOOP" 2>/dev/null || true
+          if ! sudo debugfs -R 'cat /etc/modprobe.d/cfg80211.conf' "$LOOP" 2>/dev/null \
+               | grep -q 'options cfg80211 ieee80211_regdom=CN'; then
+            echo "::error::最终镜像里没有 cfg80211 国家码 CN 配置"
+            exit 1
+          fi
+          echo "=== firmware marker ==="
+          sudo debugfs -R 'cat /etc/hst-d1-wifi-firmware.sha256' "$LOOP" 2>/dev/null || true
+          if ! sudo debugfs -R 'cat /etc/hst-d1-wifi-firmware.sha256' "$LOOP" 2>/dev/null \
+               | grep -q 'cyfmac43455-sdio.bin'; then
+            echo "::error::最终镜像里没有 WiFi 固件指纹标记"
+            exit 1
+          fi
+          echo "=== brcmfmac43455-sdio.bin stat ==="
+          sudo debugfs -R 'stat /lib/firmware/brcm/brcmfmac43455-sdio.bin' "$LOOP" 2>/dev/null \
+            | grep -E 'Size:' || true
+          BIN_SIZE=$(sudo debugfs -R 'stat /lib/firmware/brcm/brcmfmac43455-sdio.bin' "$LOOP" 2>/dev/null \
+            | sed -n 's/.*Size: *//p' | head -1)
+          echo "  brcmfmac43455-sdio.bin size = ${BIN_SIZE:-<missing>} B"
+          if [ -z "$BIN_SIZE" ] || [ "$BIN_SIZE" -lt 100000 ]; then
+            echo "::error::最终镜像里的 43455 固件缺失或明显过小（$BIN_SIZE B）"
+            exit 1
+          fi
+          echo "::notice::5GHz 固件覆盖 + 国家码 CN 已硬校验进最终镜像"
 
       # ---------- 6. 引导布局报告（纯只读，供实刷对照） ----------
       - name: Boot layout report

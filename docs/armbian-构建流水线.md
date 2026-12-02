@@ -26,12 +26,31 @@
 | 文件 | 作用 | 消费方 |
 |---|---|---|
 | `armbian/userpatches/config/boards/rk3399-hst-d1.csc` | 板级配置 + 摄像头 kconfig hook；`source` 官方 radxa conf 定义引导链 | `config_source_board_file()`（`conf → wip → csc → eos → tvb`） |
+| `armbian/userpatches/customize-image-host.sh` | 打包期固化 43455 固件覆盖 + `options cfg80211 ieee80211_regdom=CN` + 指纹标记 | `customize_image()` 在 chroot 前 source；host 侧写 `$SDCARD` |
 | `armbian/userpatches/kernel/archive/rockchip64-7.3/0001-misc-add-rk3399-drivers.patch` | ES7243 / HR8833 树外驱动 | `PATCH_DIRS_TO_APPLY` → `lib/tools/patching.py` |
 | `armbian/userpatches/kernel/archive/rockchip64-7.3/0002-media-i2c-add-imx307.patch` | IMX307 sensor 驱动 | 同上 |
 | `armbian/userpatches/kernel/archive/rockchip64-7.3/dt/rk3399-hst-d1.dts` | 裸 DTS（`BOOT_FDT_FILE` 指向它） | `0000.patching_config.yaml` 的 `dts-directories: dt` + `auto-patch-dt-makefile` |
 
 > `armbian/userpatches/u-boot/v2026.10/add-trust-ini.patch` 当前 mainline 不依赖，CI 在 Prepare
 > 阶段显式 `rm` 掉；`armbian/blobs/stock-parm.bin` 与 `tools/mk-parm-variant.py` 也不参与当前构建。
+
+### 打包期固化项：5GHz 固件 + 国家码（2026-12-02）
+
+`customize-image-host.sh` 不是 `customize-image.sh`：后者在 `armbian/os/userpatches` 里已有官方版本，
+直接覆盖会丢掉官方 apt 源清理逻辑。前者是被 `customize_image()` 直接 `source` 的 host 侧钩子：
+`[[ -f $USERPATCHES_PATH/customize-image-host.sh ]] && source ...`，执行时 `$SDCARD` 已挂载、
+包已装好、但还没进 chroot——正好用来在 rootfs 里落文件。
+
+| 落盘路径 | 内容 | 依据 |
+|---|---|---|
+| `/lib/firmware/brcm/brcmfmac43455-sdio.bin` | copy 自 `/lib/firmware/cypress/cyfmac43455-sdio.bin`（7.45.234） | 7.45.69 不支持 CH36(5180MHz)，实测扫不到 |
+| `/lib/firmware/brcm/brcmfmac43455-sdio.clm_blob` | 同上 | 与 bin 配套 |
+| `/etc/modprobe.d/cfg80211.conf` | `options cfg80211 ieee80211_regdom=CN` | `CONFIG_CFG80211=m`，modprobe 配置生效 |
+| `/etc/hst-d1-wifi-firmware.sha256` | 源固件 sha256 | 刷机后可核对版本 |
+
+源文件缺失直接构建失败（不出半吊子镜像）。CI 侧两道校验：Prepare 阶段 `bash -n`；
+最终 img 用 `losetup --offset $((32768*512))` 挂 p1 后 `debugfs` 读回 `cfg80211.conf`、
+指纹标记，并 `stat` 固件大小 ≥100 KB。
 
 ---
 
