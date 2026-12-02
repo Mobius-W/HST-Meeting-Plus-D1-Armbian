@@ -23,3 +23,12 @@ bbroot/
 irfs/
 ksrc/
 linux.tar.xz
+
+# 安卓完整备份（1.5G system.img，本地硬链接留底，不入库）
+firmware/android-stock/system.img
+# 编译好的本地工具二进制（CI/其他平台重编，源码入库即可）
+tools/debugfs-macos/debugfs
+tools/debugfs-macos/dumpe2fs
+tools/debugfs-macos/e2fsck
+tools/rkdeveloptool/rkdeveloptool
+tools/rkdeveloptool/libusb-1.0.0.dylib
