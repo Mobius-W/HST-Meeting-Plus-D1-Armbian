@@ -99,12 +99,14 @@ jobs:
           # (rk3562 RGA2e / rk3588 dw-hdmi-qp) 失配 -> 2 patches failed。
           KREF=linux-7.3.y
           TREE="$RUNNER_TEMP/kpreflight"
-          mkdir -p "$TREE/drivers/misc" "$TREE/drivers/media/i2c"
+          mkdir -p "$TREE/drivers/misc" "$TREE/drivers/media/i2c" "$TREE/drivers/power/supply"
           BASE="https://raw.githubusercontent.com/gregkh/linux/${KREF}"
           curl -fsSL "$BASE/drivers/misc/Makefile"        -o "$TREE/drivers/misc/Makefile"
           curl -fsSL "$BASE/drivers/misc/Kconfig"         -o "$TREE/drivers/misc/Kconfig"
           curl -fsSL "$BASE/drivers/media/i2c/Makefile"   -o "$TREE/drivers/media/i2c/Makefile"
           curl -fsSL "$BASE/drivers/media/i2c/Kconfig"    -o "$TREE/drivers/media/i2c/Kconfig"
+          # 0003-power-cw2015-divider.patch 改 cw2015_battery.c，预检须拉该文件
+          curl -fsSL "$BASE/drivers/power/supply/cw2015_battery.c" -o "$TREE/drivers/power/supply/cw2015_battery.c"
           git -C "$TREE" init -q
           git -C "$TREE" add -A
           git -C "$TREE" -c user.email=a@b -c user.name=ci commit -qm base

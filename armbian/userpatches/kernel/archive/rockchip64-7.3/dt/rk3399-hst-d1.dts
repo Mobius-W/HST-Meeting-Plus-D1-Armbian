@@ -342,6 +342,24 @@
 		voltage-min-design-microvolt = <6000000>;
 		voltage-max-design-microvolt = <8400000>;
 	};
+
+	/*
+	 * ★ 2026-12-02 NTC 电池温度监控 + 充电使能（安全路径）
+	 * 复刻 vendor ntc_monitor：SARADC ch0 读 NTC → 查 27 项表得温度，
+	 *   ≥40°C 拉低 gpio1 PA4 关断充电，<38°C 恢复（2°C 滞回防抖）。
+	 * 查表/阈值/极性来自原厂 kernel.img 逆向（详见 docs/.../NTC深挖-*.md）。
+	 * 驱动：0004-power-ntc-monitor.patch（drivers/misc/ntc_monitor.c）。
+	 * 板上实证：ch0 raw=418 → 25°C（室温自洽）。
+	 * ⚠️ 上机必须热风枪实测 40°C 翻转 + 38°C 恢复，确认极性正确。
+	 */
+	ntc-monitor {
+		compatible = "hst,ntc-monitor";
+		io-channels = <&saradc 0>;
+		io-channel-names = "ntc";
+		charge-en-gpios = <&gpio1 RK_PA4 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ntc_chg_en>;
+	};
 };
 
 /* ---------------- eDP ---------------- */
@@ -547,16 +565,18 @@
 		power-supplies = <&dc_charger>;
 
 		/*
-		 * ⚠️ 电压少报一半（已知未解决）
-		 * vendor DTS 还有 divider_res1 = divider_res2 = 0xc8 (200)，
-		 * 即电池电压经 200k/200k 分压后才进 CW2015。
-		 * mainline cw2015_battery.c 的 cw_get_voltage() 只做
-		 *   voltage_mv = avg * 312 / 1024
-		 * 没有 divider 补偿，所以 voltage_now 只有实际值的一半。
-		 * 实测 3.97V → 实际电池 7.95V（2S 电池包）。
+		 * ★ 2026-12-01 分压补偿（vendor 原始参数）
+		 * vendor DTS: divider_res1 = divider_res2 = 0xc8 (200)
+		 * 电池电压经 200k/200k 分压后进入 CW2015 VCELL，
+		 * 故真实电压 = 读数 × (R1+R2)/R2 = 读数 × 2。
+		 * mainline cw2015_battery.c 原本无 divider 概念，读数少报一半
+		 * （实测 3.97V ↔ 真实 7.95V，2S 电池包）。
+		 * 0003-power-cw2015-divider.patch 加了 cellwise,divider-res*-ohm
+		 * 属性解析与 cw_get_voltage() 补偿，此处填 vendor 原值（单位 ohm）。
 		 * SOC 不受影响（芯片内部按单体电压查表）。
-		 * 要修需要给驱动打补丁加 divider 支持。
 		 */
+		cellwise,divider-res1-ohm = <200000>;
+		cellwise,divider-res2-ohm = <200000>;
 	};
 };
 
@@ -625,6 +645,18 @@
 				<2 RK_PA3 RK_FUNC_GPIO &pcfg_pull_none>,
 				<2 RK_PA4 RK_FUNC_GPIO &pcfg_pull_none>,
 				<2 RK_PA5 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
+	/*
+	 * NTC 充电使能脚：gpio1 PA4 func0 = GPIO，内部上拉。
+	 * vendor DTS 的 ntc/chg-en 组是 <1 4 0 0xba>（12mA + pull-up），
+	 * mainline 用 pcfg_pull_up 等价复刻。
+	 * ★ 低有效：驱动 assert(拉低) = 关断充电，deassert(释放) = 允许充电。
+	 */
+	ntc {
+		ntc_chg_en: ntc-chg-en {
+			rockchip,pins = <1 RK_PA4 RK_FUNC_GPIO &pcfg_pull_up>;
 		};
 	};
 

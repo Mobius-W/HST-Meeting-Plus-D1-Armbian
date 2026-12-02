@@ -1,0 +1,300 @@
+diff --git a/drivers/misc/ntc_monitor.c b/drivers/misc/ntc_monitor.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/misc/ntc_monitor.c
+@@ -0,0 +1,284 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * HST-D1 battery NTC temperature monitor with charge gate.
++ *
++ * Reimplements the vendor (Android 7.1 / kernel 4.4.83) ntc_monitor:
++ *   - reads battery NTC through SARADC channel 0 (IIO consumer)
++ *   - maps ADC code to milli-degree Celsius via the vendor 27-point table
++ *     (extracted from stock kernel.img bare Image @ 0xb5ba18)
++ *   - asserts charge_en_gpio (gpio1 PA4, ACTIVE_LOW) to cut charging when hot
++ *   - reports battery temperature through hwmon
++ *
++ * Vendor thresholds (kernel.img strings): >=45C / 40~45C -> "charge off",
++ * <=40C -> charge on.  We collapse to a single 40C gate with 2C hysteresis
++ * (resume at 38C) to avoid oscillation around the boundary.
++ *
++ * Board evidence (2026-12-01): SARADC ch0 raw = 418~420 at room temperature,
++ * table maps 418 -> 25000 mC (25C), self-consistent.
++ */
++
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/iio/consumer.h>
++#include <linux/gpio/consumer.h>
++#include <linux/hwmon.h>
++#include <linux/workqueue.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++
++#define NTC_CHARGE_DISABLE_MC	40000	/* >= 40C: cut charging */
++#define NTC_CHARGE_ENABLE_MC	38000	/* < 38C:  resume charging (hysteresis) */
++#define NTC_POLL_INTERVAL_MS	2000
++
++struct ntc_table_entry {
++	int adc;
++	int temp_mc;
++};
++
++/* 12-bit SARADC: 27 entries (26 temperature points + open-circuit guard). */
++static const struct ntc_table_entry ntc_table[] = {
++	{  368,      0 }, {  378,   5000 }, {  388,  10000 }, {  398,  15000 },
++	{  408,  20000 }, {  418,  25000 }, {  429,  30000 }, {  440,  35000 },
++	{  451,  40000 }, {  462,  45000 }, {  473,  50000 }, {  485,  55000 },
++	{  496,  60000 }, {  508,  65000 }, {  521,  70000 }, {  533,  75000 },
++	{  546,  80000 }, {  572,  90000 }, {  586,  95000 }, {  600, 100000 },
++	{  614, 105000 }, {  629, 110000 }, {  644, 115000 }, {  659, 120000 },
++	{  675, 125000 }, { 4095, 125000 }, /* open circuit -> hot (safe) */
++};
++
++struct ntc_monitor {
++	struct device		*dev;
++	struct iio_channel	*chan;
++	struct gpio_desc	*charge_en;
++	struct delayed_work	poll_work;
++	struct mutex		lock;
++	int			temp_mc;
++	int			adc_raw;
++	bool			charge_off;
++};
++
++static int ntc_adc_to_temp(int adc)
++{
++	int i;
++
++	if (adc <= ntc_table[0].adc)
++		return ntc_table[0].temp_mc;
++
++	for (i = 1; i < ARRAY_SIZE(ntc_table); i++) {
++		const struct ntc_table_entry *lo = &ntc_table[i - 1];
++		const struct ntc_table_entry *hi = &ntc_table[i];
++
++		if (adc <= hi->adc) {
++			if (hi->adc == lo->adc)
++				return hi->temp_mc;
++			return lo->temp_mc +
++			       (int)((long)(hi->temp_mc - lo->temp_mc) *
++				     (adc - lo->adc) / (hi->adc - lo->adc));
++		}
++	}
++
++	return ntc_table[ARRAY_SIZE(ntc_table) - 1].temp_mc;
++}
++
++/* DT declares GPIO_ACTIVE_LOW: assert(1) = physical low = charge off. */
++static void ntc_apply_charge_gate(struct ntc_monitor *ntc)
++{
++	gpiod_set_value_cansleep(ntc->charge_en, ntc->charge_off ? 1 : 0);
++}
++
++static void ntc_poll_workfn(struct work_struct *work)
++{
++	struct ntc_monitor *ntc = container_of(to_delayed_work(work),
++					       struct ntc_monitor, poll_work);
++	int adc = 0, temp, ret;
++	bool off;
++
++	ret = iio_read_channel_raw(&ntc->chan[0], &adc);
++	if (ret < 0) {
++		dev_warn_ratelimited(ntc->dev, "read NTC ADC failed: %d\n", ret);
++		goto resched;
++	}
++
++	temp = ntc_adc_to_temp(adc);
++
++	mutex_lock(&ntc->lock);
++	ntc->adc_raw = adc;
++	ntc->temp_mc = temp;
++
++	/* Hysteresis: >=40C off, <38C on, in-between keeps current state. */
++	if (ntc->charge_off)
++		off = (temp >= NTC_CHARGE_ENABLE_MC);
++	else
++		off = (temp >= NTC_CHARGE_DISABLE_MC);
++
++	if (off != ntc->charge_off) {
++		ntc->charge_off = off;
++		ntc_apply_charge_gate(ntc);
++		dev_info(ntc->dev, "battery temp %d mC -> charging %s\n",
++			 temp, off ? "OFF" : "ON");
++	}
++	mutex_unlock(&ntc->lock);
++
++resched:
++	schedule_delayed_work(&ntc->poll_work,
++			      msecs_to_jiffies(NTC_POLL_INTERVAL_MS));
++}
++
++/* ---- hwmon: expose battery temperature ---- */
++static int ntc_hwmon_read(struct device *dev, enum hwmon_sensor_types type,
++			  u32 attr, int channel, long *val)
++{
++	struct ntc_monitor *ntc = dev_get_drvdata(dev);
++
++	if (type != hwmon_temp || attr != hwmon_temp_input)
++		return -EOPNOTSUPP;
++
++	mutex_lock(&ntc->lock);
++	*val = ntc->temp_mc;
++	mutex_unlock(&ntc->lock);
++	return 0;
++}
++
++static umode_t ntc_hwmon_is_visible(const void *data,
++				    enum hwmon_sensor_types type,
++				    u32 attr, int channel)
++{
++	if (type == hwmon_temp && attr == hwmon_temp_input)
++		return 0444;
++	return 0;
++}
++
++static const struct hwmon_ops ntc_hwmon_ops = {
++	.is_visible	= ntc_hwmon_is_visible,
++	.read		= ntc_hwmon_read,
++};
++
++static const struct hwmon_channel_info *ntc_hwmon_info[] = {
++	HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT),
++	NULL,
++};
++
++static const struct hwmon_chip_info ntc_chip_info = {
++	.ops	= &ntc_hwmon_ops,
++	.info	= ntc_hwmon_info,
++};
++
++/* ---- sysfs debug knobs on the platform device ---- */
++static ssize_t ntc_adc_show(struct device *dev, struct device_attribute *attr,
++			    char *buf)
++{
++	struct ntc_monitor *ntc = dev_get_drvdata(dev);
++	int adc;
++
++	mutex_lock(&ntc->lock);
++	adc = ntc->adc_raw;
++	mutex_unlock(&ntc->lock);
++	return sysfs_emit(buf, "%d\n", adc);
++}
++
++static ssize_t charge_gate_show(struct device *dev,
++				struct device_attribute *attr, char *buf)
++{
++	struct ntc_monitor *ntc = dev_get_drvdata(dev);
++	bool off;
++
++	mutex_lock(&ntc->lock);
++	off = ntc->charge_off;
++	mutex_unlock(&ntc->lock);
++	return sysfs_emit(buf, "%d\n", off ? 0 : 1); /* 1 = charging allowed */
++}
++
++static DEVICE_ATTR_RO(ntc_adc);
++static DEVICE_ATTR_RO(charge_gate);
++
++static struct attribute *ntc_attrs[] = {
++	&dev_attr_ntc_adc.attr,
++	&dev_attr_charge_gate.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(ntc);
++
++static int ntc_monitor_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct ntc_monitor *ntc;
++	int ret;
++
++	ntc = devm_kzalloc(dev, sizeof(*ntc), GFP_KERNEL);
++	if (!ntc)
++		return -ENOMEM;
++	ntc->dev = dev;
++	mutex_init(&ntc->lock);
++
++	/* Use DT io-channels phandle (SARADC provider), NOT iio_map.
++	 * devm_iio_channel_get(dev, name) needs an iio_map registered by the
++	 * provider, which rockchip-saradc does not do; get_all() reads the
++	 * "io-channels" property directly and is the correct API here.
++	 */
++	/* get_all() returns an array terminated by a NULL indio_dev entry;
++	 * our single NTC channel is element [0].
++	 */
++	ntc->chan = devm_iio_channel_get_all(dev);
++	if (IS_ERR(ntc->chan)) {
++		ret = PTR_ERR(ntc->chan);
++		if (ret == -ENODEV)
++			ret = -EPROBE_DEFER;
++		dev_err(dev, "failed to get NTC ADC channel: %d\n", ret);
++		return ret;
++	}
++	if (!ntc->chan[0].indio_dev) {
++		dev_err(dev, "NTC io-channels is empty\n");
++		return -ENODEV;
++	}
++
++	/* gpio1 PA4, ACTIVE_LOW: assert -> physical low -> charge off.
++	 * GPIOD_OUT_LOW = deassert = physical high = charging allowed at boot;
++	 * the first poll applies the temperature-based gate immediately.
++	 */
++	ntc->charge_en = devm_gpiod_get(dev, "charge-en", GPIOD_OUT_LOW);
++	if (IS_ERR(ntc->charge_en)) {
++		ret = PTR_ERR(ntc->charge_en);
++		dev_err(dev, "failed to get charge_en_gpio: %d\n", ret);
++		return ret;
++	}
++
++	platform_set_drvdata(pdev, ntc);
++
++	ret = PTR_ERR_OR_ZERO(devm_hwmon_device_register_with_info(
++				dev, "ntc_battery", ntc, &ntc_chip_info, NULL));
++	if (ret)
++		return ret;
++
++	INIT_DELAYED_WORK(&ntc->poll_work, ntc_poll_workfn);
++	schedule_delayed_work(&ntc->poll_work, 0);
++	return 0;
++}
++
++static void ntc_monitor_remove(struct platform_device *pdev)
++{
++	struct ntc_monitor *ntc = platform_get_drvdata(pdev);
++
++	cancel_delayed_work_sync(&ntc->poll_work);
++}
++
++static const struct of_device_id ntc_monitor_of_match[] = {
++	{ .compatible = "hst,ntc-monitor" },
++	{ .compatible = "ntc_monitor" },
++	{ },
++};
++MODULE_DEVICE_TABLE(of, ntc_monitor_of_match);
++
++static struct platform_driver ntc_monitor_driver = {
++	.probe	= ntc_monitor_probe,
++	.remove	= ntc_monitor_remove,
++	.driver	= {
++		.name		= "ntc-monitor",
++		.of_match_table	= ntc_monitor_of_match,
++		.groups		= ntc_groups,
++	},
++};
++module_platform_driver(ntc_monitor_driver);
++
++MODULE_AUTHOR("HST-D1");
++MODULE_DESCRIPTION("HST-D1 battery NTC temperature monitor with charge gate");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
+--- a/drivers/misc/Makefile
++++ b/drivers/misc/Makefile
+@@ -2,6 +2,7 @@
+ # rk3399-hst-d1: 板级驱动（module 形式）
+ obj-m				+= es7243.o
+ obj-m				+= hr8833.o
++obj-m				+= ntc_monitor.o
+ # SPDX-License-Identifier: GPL-2.0
+ #
+ # Makefile for misc devices that really don't fit anywhere else.

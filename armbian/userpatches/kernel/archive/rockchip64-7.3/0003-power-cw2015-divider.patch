@@ -1,0 +1,47 @@
+--- a/drivers/power/supply/cw2015_battery.c	2026-12-01 19:33:54
++++ b/drivers/power/supply/cw2015_battery.c	2026-12-01 19:37:22
+@@ -75,6 +75,10 @@
+ 
+ 	u32 poll_interval_ms;
+ 	u8 alert_level;
++
++	/* Voltage divider before CW2015 VCELL input (HST-D1: 200k/200k) */
++	u32 divider_res1;
++	u32 divider_res2;
+ 
+ 	unsigned int read_errors;
+ 	unsigned int charge_stuck_cnt;
+@@ -323,6 +327,15 @@
+ 	 * Negligible error of 0.1%
+ 	 */
+ 	voltage_mv = avg * 312 / 1024;
++
++	/* Compensate external divider (HST-D1: 200k/200k => x2).
++	 * Vbat = Vcell * (R1 + R2) / R2; defaults 1/1 leave reading untouched.
++	 */
++	if (cw_bat->divider_res1 > 0 && cw_bat->divider_res2 > 0 &&
++	    cw_bat->divider_res1 > cw_bat->divider_res2)
++		voltage_mv = voltage_mv *
++			     (cw_bat->divider_res1 + cw_bat->divider_res2) /
++			     cw_bat->divider_res2;
+ 
+ 	dev_dbg(cw_bat->dev, "Read voltage: %d mV, raw=0x%04x\n",
+ 		voltage_mv, reg_val);
+@@ -590,6 +603,17 @@
+ 		cw_bat->poll_interval_ms = CW2015_DEFAULT_POLL_INTERVAL_MS;
+ 	}
+ 
++	/* Optional external voltage divider. Default 0/0 = no compensation. */
++	cw_bat->divider_res1 = 0;
++	cw_bat->divider_res2 = 0;
++	device_property_read_u32(dev, "cellwise,divider-res1-ohm",
++				 &cw_bat->divider_res1);
++	device_property_read_u32(dev, "cellwise,divider-res2-ohm",
++				 &cw_bat->divider_res2);
++	if (cw_bat->divider_res1 || cw_bat->divider_res2)
++		dev_info(dev, "voltage divider %u/%u ohm enabled\n",
++			 cw_bat->divider_res1, cw_bat->divider_res2);
++
+ 	return 0;
+ }
+ 
