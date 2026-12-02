@@ -289,7 +289,7 @@ new file mode 100644
 +MODULE_LICENSE("GPL");
 +/* IIO consumer symbols are exported from namespace IIO_CONSUMER (Linux 5.12+);
 + * without importing it modpost fails at Module.symvers. */
-+MODULE_IMPORT_NS(IIO_CONSUMER);
++MODULE_IMPORT_NS("IIO_CONSUMER");
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
 --- a/drivers/misc/Makefile
 +++ b/drivers/misc/Makefile
