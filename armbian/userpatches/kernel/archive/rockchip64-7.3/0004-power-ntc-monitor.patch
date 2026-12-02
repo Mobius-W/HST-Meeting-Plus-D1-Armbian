@@ -2,7 +2,7 @@ diff --git a/drivers/misc/ntc_monitor.c b/drivers/misc/ntc_monitor.c
 new file mode 100644
 --- /dev/null
 +++ b/drivers/misc/ntc_monitor.c
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,287 @@
 +// SPDX-License-Identifier: GPL-2.0+
 +/*
 + * HST-D1 battery NTC temperature monitor with charge gate.
@@ -287,6 +287,9 @@ new file mode 100644
 +MODULE_AUTHOR("HST-D1");
 +MODULE_DESCRIPTION("HST-D1 battery NTC temperature monitor with charge gate");
 +MODULE_LICENSE("GPL");
++/* IIO consumer symbols are exported from namespace IIO_CONSUMER (Linux 5.12+);
++ * without importing it modpost fails at Module.symvers. */
++MODULE_IMPORT_NS(IIO_CONSUMER);
 diff --git a/drivers/misc/Makefile b/drivers/misc/Makefile
 --- a/drivers/misc/Makefile
 +++ b/drivers/misc/Makefile
